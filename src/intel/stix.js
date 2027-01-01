@@ -7,9 +7,10 @@ function publicAddress(value) {
     const octets = value.split('.').map(Number);
     const [a, b, c] = octets;
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2))) return false;
+    if (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) return false;
     if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
     if (a === 203 && b === 0 && c === 113) return false;
     return true;
@@ -50,7 +51,7 @@ export function buildStixBundle(events, { now = Date.now(), includePrivate = fal
       created, modified: new Date(item.last).toISOString(),
       name: 'Source address observed by Trapman Next',
       description: 'Observed contacting a defensive low-interaction honeypot. This observation is not proof of malicious ownership or attribution.',
-      indicator_types: ['malicious-activity'],
+      indicator_types: ['suspicious-activity'],
       pattern: "[" + family + ":value = '" + ip + "']",
       pattern_type: 'stix', pattern_version: '2.1',
       valid_from: created, created_by_ref: identityId,
