@@ -31,18 +31,18 @@ proxies, shells, real databases, or exploit execution environments.
 5. **Dashboard → operator:** read-only access, separate authentication, loopback-only
    by default, and no raw capture access unless explicitly authorized.
 
-## Planned components
+## Component map and delivery status
 
 | Component | Implementation direction | Safety invariant |
 |---|---|---|
 | Deception engine | Existing deterministic world and service registry | Synthetic responses only |
-| Protocol emulators | Separate Rust sidecars for SSH banner/auth simulation, SMTP, DNS and Redis/PostgreSQL wire-protocol decoys | No shell, query execution, relay, or real credential validation |
-| Event pipeline | Versioned JSON event envelope; local spool first | Bounded queues and backpressure |
-| Intelligence | Confidence-scored behavior classification and MITRE ATT&CK technique tags | Label evidence, never claim attribution |
-| SIEM | Optional Wazuh, Elastic/OpenSearch and Sentinel adapters | Export sanitized events only |
-| Federation | Sensor identity, signed batches, mTLS collector | One-way telemetry; no remote control plane |
-| Honeytokens | Synthetic, scoped credentials and callback markers | Callbacks must not contact arbitrary visitor-supplied URLs |
-| AI Lab | Replay harness and scripted agent benchmarks | Isolated test network and synthetic targets |
+| Protocol emulators | **Implemented (limited):** Rust sidecar for SSH banner, SMTP greeting/limited commands, DNS NXDOMAIN and Redis PING/INFO; PostgreSQL startup error response | No shell, query execution, relay, or real credential validation |
+| Event pipeline | **Implemented (initial):** versioned privacy-minimized envelope and bounded local JSONL spool | Bounded queues and backpressure |
+| Intelligence | **Implemented (initial):** per-session classification and initial ATT&CK technique hypotheses | Label evidence, never claim attribution |
+| SIEM | **Implemented (generic):** optional ECS/CEF HTTPS forwarder; native vendor adapters remain planned | Export sanitized events only |
+| Federation | **Implemented (initial):** HMAC-signed batches, freshness and in-memory replay checks; TLS/mTLS termination remains external | One-way telemetry; no remote control plane |
+| Honeytokens | **Implemented (initial):** scoped synthetic tokens, CLI issue/inspect and request-time detection | Callbacks must not contact arbitrary visitor-supplied URLs |
+| AI Lab | **Implemented (basic):** labelled JSONL replay/classification; agent orchestration and benchmark suite remain planned | Isolated test network and synthetic targets |
 
 ## Operational checklist
 
@@ -58,7 +58,15 @@ proxies, shells, real databases, or exploit execution environments.
 
 ## Delivery status
 
-The initial hardening commit updates the container runtime and deployment boundary and
-adds CI. Protocol emulators, external SIEM adapters, federation, signed event transport,
-retention automation and the AI Lab remain follow-on implementation work; this document
-is not a claim that those components are already implemented.
+The current `feat/security-hardening` branch contains the initial implementations marked
+above. GitHub Actions has passed the Node.js 24 test/suspect job and Rust decoy check for
+the current head commit. This is CI validation, not a production security certification.
+
+Still outstanding before production use: native SIEM vendor integrations; TLS/mTLS
+termination and durable replay-state storage for federation; persistent retention and
+automated deletion; full dashboard intelligence views and cross-sensor correlation;
+STIX/TAXII; broader protocol fidelity; fuzzing, dependency/image vulnerability scanning,
+SBOM generation and artifact signing; and a deployment review on the target host.
+
+The Rust decoys and AI Lab are deliberately limited first implementations. Keep the PR
+in draft until the remaining deployment and security review is complete.
