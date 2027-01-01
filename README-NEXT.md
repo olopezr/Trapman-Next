@@ -318,3 +318,5 @@ servers. The authentication scheme is deployment-specific.
 - Wazuh integration is a JSONL file source. It does not install agent decoders or alerting rules.
 - Fuzzing at scale, external penetration testing, formal threat modelling, and production
   acceptance testing remain deployment-level tasks.
+
+Classifier cadence analysis uses valid event timestamps sorted by event time rather than ingestion order, so delayed or reordered telemetry does not manufacture an automation burst. Malformed session rows are ignored by the classifier, and missing or invalid timestamps do not contribute cadence evidence. This improves resilience but does not make cadence a reliable identity signal; operators should retain the heuristic caveat and evaluate against representative labelled data.
