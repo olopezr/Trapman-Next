@@ -32,7 +32,7 @@ test('AI Lab reports Brier score and ten-bin expected calibration error', () => 
   ]);
   assert.equal(result.calibration.samples, 4);
   assert.equal(result.calibration.bins.length, 10);
-  assert.equal(result.calibration.bins[9].count, 1);
+  assert.equal(result.calibration.bins[9].count, 2);
   assert.equal(result.calibration.brierScore, (0.1 ** 2 + 0.8 ** 2 + 0.4 ** 2 + 0 ** 2) / 4);
   assert.ok(result.calibration.expectedCalibrationError >= 0);
   assert.ok(result.calibration.expectedCalibrationError <= 1);
