@@ -15,16 +15,39 @@ export function evaluateLabels(rows) {
   });
   const correct = labelled.filter((row) => row.expected === row.predicted).length;
   const mean = (key) => classes.length ? classes.reduce((sum, item) => sum + item[key], 0) / classes.length : null;
+  const scored = labelled.filter((row) => typeof row.confidence === 'number' && Number.isFinite(row.confidence) && row.confidence >= 0 && row.confidence <= 1);
+  const bins = Array.from({ length: 10 }, (_, index) => ({ lower: index / 10, upper: (index + 1) / 10, count: 0, confidence: 0, accuracy: 0 }));
+  let brierTotal = 0;
+  for (const row of scored) {
+    const outcome = row.expected === row.predicted ? 1 : 0;
+    const bin = bins[Math.min(9, Math.floor(row.confidence * 10))];
+    bin.count++;
+    bin.confidence += row.confidence;
+    bin.accuracy += outcome;
+    brierTotal += (row.confidence - outcome) ** 2;
+  }
+  let ece = 0;
+  for (const bin of bins) {
+    if (bin.count) {
+      bin.confidence /= bin.count;
+      bin.accuracy /= bin.count;
+      ece += (bin.count / scored.length) * Math.abs(bin.accuracy - bin.confidence);
+    } else {
+      bin.confidence = null;
+      bin.accuracy = null;
+    }
+  }
   return {
-    sessions: rows.length,
-    labelled: labelled.length,
-    unlabelled: rows.length - labelled.length,
+    sessions: rows.length, labelled: labelled.length, unlabelled: rows.length - labelled.length,
     coverage: rows.length ? labelled.length / rows.length : null,
     accuracy: labelled.length ? correct / labelled.length : null,
-    macroPrecision: mean('precision'),
-    macroRecall: mean('recall'),
-    macroF1: mean('f1'),
-    classes,
-    confusion
+    macroPrecision: mean('precision'), macroRecall: mean('recall'), macroF1: mean('f1'),
+    calibration: {
+      samples: scored.length,
+      brierScore: scored.length ? brierTotal / scored.length : null,
+      expectedCalibrationError: scored.length ? ece : null,
+      bins
+    },
+    classes, confusion
   };
 }
