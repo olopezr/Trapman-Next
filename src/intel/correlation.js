@@ -33,7 +33,7 @@ export class SensorCorrelator {
         }
         await chmod(correlator.file, 0o600);
       } catch (error) {
-        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+        if (error.code !== 'ENOENT') throw new Error('sensor correlation state is unreadable; refusing startup', { cause: error });
       }
     }
     correlator.expire();
