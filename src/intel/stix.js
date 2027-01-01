@@ -18,7 +18,7 @@ function publicAddress(value) {
   if (version === 6) {
     const ip = value.toLowerCase();
     if (ip === '::' || ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe8') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb') || ip.startsWith('ff')) return false;
-    if (!/^2[0-9a-f]{3}:/.test(ip) || ip.startsWith('2001:db8:')) return false;
+    const parts = ip.split(':');\n    const first = Number.parseInt(parts[0] || '0', 16);\n    const second = Number.parseInt(parts[1] || '0', 16);\n    if (!Number.isInteger(first) || first < 0x2000 || first > 0x3fff) return false;\n    if (first === 0x2001 && (second <= 0x01ff || second === 0x0db8)) return false;\n    if (first === 0x2002 || first === 0x3fff) return false;
     return true;
   }
   return false;
