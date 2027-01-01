@@ -40,4 +40,46 @@ test('validated synthetic honeytoken reuse maps to Valid Accounts',()=>{
  const techniques=mapTechniques({method:'POST',path:'/login',honeytoken_scope:'gitlab'});
  const technique=techniques.find((item)=>item.id==='T1078');
  assert.ok(technique);assert.equal(technique.name,'Valid Accounts');assert.equal(technique.confidence,0.92);
+}); 
+
+test('classifier cadence is invariant to out-of-order event ingestion',()=>{
+ const ordered=classifyVisitor([
+  {ts:1000,ua:'Mozilla/5.0',path:'/a'},
+  {ts:1100,ua:'Mozilla/5.0',path:'/b'},
+  {ts:1200,ua:'Mozilla/5.0',path:'/c'},
+  {ts:1300,ua:'Mozilla/5.0',path:'/d'}
+ ]);
+ const shuffled=classifyVisitor([
+  {ts:1300,ua:'Mozilla/5.0',path:'/d'},
+  {ts:1000,ua:'Mozilla/5.0',path:'/a'},
+  {ts:1200,ua:'Mozilla/5.0',path:'/c'},
+  {ts:1100,ua:'Mozilla/5.0',path:'/b'}
+ ]);
+ assert.equal(shuffled.kind,ordered.kind);
+ assert.equal(shuffled.observations.rapidRequestRatio,ordered.observations.rapidRequestRatio);
+ assert.equal(shuffled.observations.rapidRequestRatio,1);
+});
+
+test('classifier ignores malformed session rows and counts only valid events',()=>{
+ const r=classifyVisitor([
+  null,
+  'not-an-event',
+  [],
+  {ts:1000,ua:'curl/8.0',path:'/safe'},
+  {ts:'not-a-timestamp',ua:'Mozilla/5.0',path:'/other'}
+ ]);
+ assert.equal(r.kind,'automation-or-script');
+ assert.equal(r.observations.requests,2);
+ assert.equal(r.observations.userAgentSamples,2);
+ assert.equal(r.observations.matchedScriptedClient,true);
+});
+
+test('invalid timestamps do not create synthetic rapid-cadence evidence',()=>{
+ const r=classifyVisitor([
+  {ts:'invalid',ua:'Mozilla/5.0',path:'/a'},
+  {ts:null,ua:'Mozilla/5.0',path:'/b'},
+  {ts:undefined,ua:'Mozilla/5.0',path:'/c'}
+ ]);
+ assert.equal(r.observations.rapidRequestRatio,0);
+ assert.equal(r.kind,'unknown');
 });
