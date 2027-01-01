@@ -19,7 +19,7 @@ The `feat/security-hardening` branch contains:
 - Scoped synthetic honeytoken primitive.
 - ECS/CEF formatters that do not transmit data.
 - Per-session intelligence is attached to existing telemetry; privacy-minimized v1 events are also written to a bounded JSONL spool.
-- Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
+- Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands, Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
 
 ## Run
 
