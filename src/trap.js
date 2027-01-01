@@ -141,7 +141,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     let path = url.pathname;
     try { path = decodeURIComponent(path); } catch { /* keep the raw form */ }
     const reveals = [], leaks = [];
-    let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, out;
+    let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, honey = null, out;
 
     const session = cookie.read(req.headers.cookie), cors = anyOrigin(world, host, req.headers.origin);
     const sent = await swallow(req), tooBig = sent === null;
@@ -168,7 +168,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
-      const honey = token ? honeytokens?.inspect(token) : null;
+      honey = token ? honeytokens?.inspect(token) : null;
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
       adapt.enter(host.label, started, telemetry.logFull);
