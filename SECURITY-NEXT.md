@@ -76,7 +76,7 @@ appropriate access and deletion controls.
 - Configure a unique stable TRAP_SENSOR_ID per sensor.
 - Use one high-entropy secret per sensor via TRAP_FEDERATION_KEYS_JSON where practical.
 - Use a separate long-lived TRAP_FEDERATION_CORRELATION_SECRET; protect and back it up.
-- Replay identifiers are kept durably for the five-minute accepted batch window. Correlation
+- Replay identifiers are kept durably for seven minutes to cover the five-minute maximum batch age plus allowed future clock skew. Correlation
   state has a bounded entry count and 30-day expiry. The federated event spool defaults to a 30-day
   retention and 256 MiB size cap, independently configurable from sensor spools.
 - Invalid or corrupt state files cause the process to fail closed; restore valid protected
