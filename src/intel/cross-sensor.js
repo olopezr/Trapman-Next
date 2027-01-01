@@ -19,9 +19,10 @@ export function buildCrossSensorInvestigations(events, {
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(name + ' must be a positive safe integer');
   }
   const groups = new Map(), seen = new Set();
-  let accepted = 0, rejected = 0, truncated = 0, withoutAddress = 0, duplicates = 0;
+  let accepted = 0, rejected = 0, truncated = 0, withoutAddress = 0, duplicates = 0, processed = 0;
   for (let index = 0; index < events.length; index++) {
-    if (accepted + rejected + duplicates + withoutAddress >= maxEvents) { truncated += events.length - index; break; }
+    if (processed >= maxEvents) { truncated += events.length - index; break; }
+    processed++;
     const event = events[index];
     if (!valid(event)) { rejected++; continue; }
     if (seen.has(event.id)) { duplicates++; continue; }
