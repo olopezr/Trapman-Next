@@ -15,6 +15,7 @@ async function fixture(t, { known = true, content = '' } = {}) {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
+    server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
   });
@@ -30,7 +31,7 @@ const record = (id, ts, session = 's-1') => JSON.stringify({
 
 test('authenticated dashboard returns recent bounded investigation sessions', async (t) => {
   const base = await fixture(t, { content: [record('late', 2000), record('early', 1000), record('other', 3000, 's-2'), '{bad json'].join('\n') + '\n' });
-  const response = await fetch(base + '/api/investigations?limit=10');
+  const response = await fetch(base + '/api/investigations?limit=10', { signal: AbortSignal.timeout(10000), headers: { connection: 'close' } });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.summary.accepted_events, 3);
@@ -42,6 +43,6 @@ test('authenticated dashboard returns recent bounded investigation sessions', as
 
 test('investigation endpoint requires dashboard authentication', async (t) => {
   const base = await fixture(t, { known: false, content: record('one', 1000) + '\n' });
-  const response = await fetch(base + '/api/investigations');
+  const response = await fetch(base + '/api/investigations', { signal: AbortSignal.timeout(10000), headers: { connection: 'close' } });
   assert.equal(response.status, 401);
 });
