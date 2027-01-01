@@ -70,9 +70,23 @@ export class EventSpool {
     if (this.writing) return this.writing;
     const task = this.exclusive(async () => {
       while (this.queue.length) {
-        const batchLines = this.queue.splice(0, 128);
+        const batchLines = [];
+        let size = 0;
+        while (this.queue.length && batchLines.length < 128) {
+          const nextSize = Buffer.byteLength(this.queue[0]);
+          if (batchLines.length && size + nextSize > this.maxBytes) break;
+          if (nextSize > this.maxBytes) {
+            this.queue.shift();
+            this.queuedBytes -= nextSize;
+            this.dropped++;
+            continue;
+          }
+          batchLines.push(this.queue.shift());
+          size += nextSize;
+          if (size >= this.maxBytes) break;
+        }
+        if (!batchLines.length) continue;
         const batch = batchLines.join('');
-        const size = Buffer.byteLength(batch);
         this.queuedBytes -= size;
         if (size > this.maxBytes) { this.dropped += batchLines.length; continue; }
 
@@ -138,7 +152,7 @@ export class EventSpool {
     }
 
     this.bytes = Buffer.byteLength(output);
-    this.retainedEvents = kept.length;
+    this.retainedEvents = 0;
     this.resetIntelligence();
     for (const item of kept) this.remember(item.event);
     this.lastPrunedAt = this.now();
