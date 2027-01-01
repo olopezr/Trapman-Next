@@ -17,7 +17,7 @@ export function createCollector({secret,onBatch=()=>{},maxBytes=1024*1024,now=()
       for(const [id,ts] of seen)if(now()-ts>300000)seen.delete(id);
       if(seen.has(batch.batch_id)){res.writeHead(409).end();return;}
       seen.set(batch.batch_id,now());if(seen.size>10000)seen.delete(seen.keys().next().value);
-      Promise.resolve(onBatch(batch.events)).then(()=>res.writeHead(202).end(),()=>res.writeHead(500).end());
+      Promise.resolve(onBatch(batch.events)).then(()=>res.writeHead(202).end(),()=>{seen.delete(batch.batch_id);res.writeHead(500).end();});
     });
   });
 }
