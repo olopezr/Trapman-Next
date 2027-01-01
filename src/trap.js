@@ -9,6 +9,9 @@ import { blockPage } from './firewall.js';
 import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
+import { classifyVisitor } from './intel/classifier.js';
+import { eventEnvelope } from './events/envelope.js';
+import { Honeytokens } from './honeytokens.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -51,10 +54,11 @@ function unreadable(code) {
   return `HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
 }
 
-export function createTrap({ cfg, world, handle, telemetry, capture, adapt, firewall }) {
+export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool = null, honeytokens = null, adapt, firewall }) {
   const censor = makeCensor(world), cookie = makeCookie(world);
   let connections = 0;
   const buckets = new Map(), busy = new Map();
+  const intelHistory = new Map();
   let active = 0;
 
   // Those that were only counted: one line for all of them, once a minute at most.
@@ -137,7 +141,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     let path = url.pathname;
     try { path = decodeURIComponent(path); } catch { /* keep the raw form */ }
     const reveals = [], leaks = [];
-    let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, out;
+    let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, honey = null, out;
 
     const session = cookie.read(req.headers.cookie), cors = anyOrigin(world, host, req.headers.origin);
     const sent = await swallow(req), tooBig = sent === null;
@@ -164,6 +168,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
+      const honeyCandidate = token || (/\bht_[a-z0-9_-]{1,20}_[a-f0-9]{24}_[a-f0-9]{24}\b/i.exec(String(sent || '').slice(0, 65536)) || [])[0] || '';
+      honey = honeyCandidate ? honeytokens?.inspect(honeyCandidate) : null;
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
       adapt.enter(host.label, started, telemetry.logFull);
@@ -238,6 +244,15 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
       ...(host ? {} : { name: String(req.headers.host || '').slice(0, 80) }),
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
+    const history = intelHistory.get(sid) || [];
+    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '' });
+    if (history.length > 40) history.shift();
+    intelHistory.delete(sid); intelHistory.set(sid, history);
+    while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
+    ev.intel = classifyVisitor(history);
+    ev.honeytoken = honey?.valid ? honey.scope : null;
+    const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: ev.intel.techniques });
+    eventSpool?.push(versioned);
     telemetry.record(ev);
     adapt.observe(ev);
     if (capture?.dir && free) {

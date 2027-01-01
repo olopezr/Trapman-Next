@@ -32,6 +32,8 @@ export function loadConfig(env = process.env) {
   for (const key of SWITCHES) if (!/^(1|0|false|no|off)?$/i.test(env[key] ?? '')) throw new Error(`${key} must be 1, or empty for off`);
   const dataDir = env.TRAP_DATA_DIR || 'data';
   const port = number(env, 'TRAP_PORT', 8088, 0, 65535, true);
+  const sensorId = env.TRAP_SENSOR_ID || 'local';
+  if (!/^[a-zA-Z0-9._-]{1,80}$/.test(sensorId)) throw new Error('TRAP_SENSOR_ID must use 1-80 letters, digits, dot, underscore or hyphen');
   const domain = (env.TRAP_DOMAIN || 'tarnwick.localhost').toLowerCase();
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) throw new Error('TRAP_DOMAIN must be a domain name');
   const scheme = env.TRAP_SCHEME || 'http';
@@ -51,7 +53,7 @@ export function loadConfig(env = process.env) {
   if (languages.some((l) => !Object.hasOwn(LANGUAGES, l))) throw new Error(`TRAP_LANGUAGE must be empty or a list of ${Object.keys(LANGUAGES).join(', ')}`);
   if (languages.length && env.TRAP_COMPACT !== '1') throw new Error('TRAP_LANGUAGE needs TRAP_COMPACT=1');
   return {
-    company, tokenPrefix, profile, portal, languages,
+    company, tokenPrefix, profile, portal, languages, sensorId,
     dataDir, port, domain, scheme, epoch,
     host: env.TRAP_HOST || '127.0.0.1',
     publicPort: number(env, 'TRAP_PUBLIC_PORT', port, 0, 65535, true),
@@ -61,6 +63,8 @@ export function loadConfig(env = process.env) {
     rate: number(env, 'TRAP_RATE', 25, 0.1, 10000), burst: number(env, 'TRAP_BURST', 80, 1, 100000),
     maxActive: number(env, 'TRAP_MAX_ACTIVE', 300, 1, 10000, true), delayMs: number(env, 'TRAP_DELAY_MS', 250, 0, 5000),
     maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
+    eventMaxBytes: number(env, 'TRAP_EVENT_MAX_MB', 64, 1, 4096) * 1024 * 1024,
+    eventRetentionDays: number(env, 'TRAP_EVENT_RETENTION_DAYS', 30, 1, 3650, true),
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
     adapt: env.TRAP_ADAPT === '1', compact: env.TRAP_COMPACT === '1', firewall: env.TRAP_FIREWALL === '1',

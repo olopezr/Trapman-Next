@@ -72,6 +72,21 @@ function renderSessions(data) {
   });
 }
 
+function renderIntel(events) {
+  const data = events || {}, intel = data.intelligence || {};
+  const tiles = [
+    [compact.format(data.retainedEvents || 0), 'Retained events'],
+    [compact.format(data.dropped || 0), 'Dropped events'],
+    [((data.bytes || 0) / 1048576).toFixed(1) + ' MB', 'Event spool'],
+    [compact.format(intel.honeytokens || 0), 'Honeytoken sightings']
+  ];
+  $('intel-tiles').replaceChildren(...tiles.map(([value, label]) => el('div', { className: 'tile' }, el('b', { textContent: value }), el('span', { textContent: label }))));
+  fill('event-techniques', (intel.techniques || []).slice(0, 12), (t) => [el('td', { textContent: t.id + ' — ' + t.name }), num(t.count)]);
+  fill('event-visitors', (intel.visitors || []), (v) => [el('td', { textContent: v.name }), num(v.count)]);
+  const last = data.lastPrunedAt ? ' Last retention check: ' + new Date(data.lastPrunedAt).toLocaleString('en-GB') + '.' : '';
+  $('event-status').textContent = 'Retention: ' + (data.retentionDays || 0) + ' days; capacity: ' + ((data.maxBytes || 0) / 1048576).toFixed(0) + ' MB.' + last + (data.error ? ' Error: ' + data.error : '');
+}
+
 function renderNetworks(data) {
   $('nodata').hidden = data.originData;
   $('networks').replaceChildren(...data.networks.map((n) => el('tr', {},
@@ -219,6 +234,7 @@ async function refresh() {
     renderSessions(data);
     renderNetworks(data);
     renderLearned(data.learned);
+    renderIntel(data.events);
     renderAdapt(data.adapt, data.totals.blocked);
     await networkMap.update(data, asked, get, () => asked === run);
     if (asked !== run) return;
