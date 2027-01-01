@@ -10,6 +10,7 @@ import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
 import { classifyVisitor } from './intel/classifier.js';
+import { eventEnvelope } from './events/envelope.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -52,7 +53,7 @@ function unreadable(code) {
   return `HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
 }
 
-export function createTrap({ cfg, world, handle, telemetry, capture, adapt, firewall }) {
+export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool = null, adapt, firewall }) {
   const censor = makeCensor(world), cookie = makeCookie(world);
   let connections = 0;
   const buckets = new Map(), busy = new Map();
@@ -246,6 +247,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     intelHistory.delete(sid); intelHistory.set(sid, history);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
     ev.intel = classifyVisitor(history);
+    const versioned = eventEnvelope({ ...ev, techniques: ev.intel.techniques });
+    eventSpool?.push(versioned);
     telemetry.record(ev);
     adapt.observe(ev);
     if (capture?.dir && free) {
