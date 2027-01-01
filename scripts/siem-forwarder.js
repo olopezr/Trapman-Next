@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
 
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
-const endpoint = process.env.TRAP_SIEM_URL;
+const endpoint = process.env.TRAP_SIEM_URL;\nconst wazuhFile = process.env.TRAP_WAZUH_FILE || '/output/trapman.json';
 const token = process.env.TRAP_SIEM_TOKEN || '';
 const format = process.env.TRAP_SIEM_FORMAT || 'ecs';
 const interval = Number(process.env.TRAP_SIEM_INTERVAL_MS || 5000);
 const batchSize = Math.max(1, Math.min(500, Number(process.env.TRAP_SIEM_BATCH_SIZE || 100)));
 const index = process.env.TRAP_ELASTIC_INDEX || 'trapman-events';
-if (!endpoint) { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
+if (!endpoint && format !== 'wazuh-jsonl') { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
 if (!SIEM_FORMATS.includes(format)) { console.error('TRAP_SIEM_FORMAT must be one of ' + SIEM_FORMATS.join(', ')); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_SIEM_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
 const url = new URL(endpoint);
@@ -96,7 +96,7 @@ async function once() {
     entries.push({ event: JSON.parse(line), nextOffset: cursor.offset + consumed });
   }
 
-  const batchMode = ['elastic-bulk', 'splunk-hec', 'sentinel-dcr', 'thehive-alert', 'misp-event'].includes(format);
+  const batchMode = ['elastic-bulk', 'splunk-hec', 'sentinel-dcr'].includes(format);
   if (!batchMode) {
     for (const entry of entries) {
       if (!entry.event) { cursor.offset = entry.nextOffset; await saveCursor(cursor); continue; }
