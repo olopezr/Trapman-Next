@@ -36,7 +36,24 @@ async function saveCursor(cursor) {
   }
 }
 
-let cachedAzureToken = null, cachedAzureExpiry = 0;\nasync function sentinelToken() {\n  if (token) return token;\n  if (cachedAzureToken && Date.now() < cachedAzureExpiry - 60_000) return cachedAzureToken;\n  const form = new URLSearchParams({ grant_type: 'client_credentials', client_id: azureClient, client_secret: azureSecret, scope: 'https://monitor.azure.com/.default' });\n  const response = await fetch('https://login.microsoftonline.com/' + encodeURIComponent(azureTenant) + '/oauth2/v2.0/token', {\n    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form, signal: AbortSignal.timeout(15_000)\n  });\n  const body = await response.text();\n  if (!response.ok) throw new Error('Azure token endpoint returned HTTP ' + response.status + ': ' + body.slice(0, 300));\n  const result = JSON.parse(body);\n  if (!result.access_token || !Number.isFinite(Number(result.expires_in))) throw new Error('Azure token response is missing access_token or expires_in');\n  cachedAzureToken = result.access_token;\n  cachedAzureExpiry = Date.now() + Number(result.expires_in) * 1000;\n  return cachedAzureToken;\n}\n\nasync function send(events, nextOffset, cursor) {
+let cachedAzureToken = null, cachedAzureExpiry = 0;
+async function sentinelToken() {
+  if (token) return token;
+  if (cachedAzureToken && Date.now() < cachedAzureExpiry - 60_000) return cachedAzureToken;
+  const form = new URLSearchParams({ grant_type: 'client_credentials', client_id: azureClient, client_secret: azureSecret, scope: 'https://monitor.azure.com/.default' });
+  const response = await fetch('https://login.microsoftonline.com/' + encodeURIComponent(azureTenant) + '/oauth2/v2.0/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form, signal: AbortSignal.timeout(15_000)
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error('Azure token endpoint returned HTTP ' + response.status + ': ' + body.slice(0, 300));
+  const result = JSON.parse(body);
+  if (!result.access_token || !Number.isFinite(Number(result.expires_in))) throw new Error('Azure token response is missing access_token or expires_in');
+  cachedAzureToken = result.access_token;
+  cachedAzureExpiry = Date.now() + Number(result.expires_in) * 1000;
+  return cachedAzureToken;
+}
+
+async function send(events, nextOffset, cursor) {
   const payload = buildPayload(format, events, {
     index,
     source: process.env.TRAP_SPLUNK_SOURCE || 'trapman-next',
