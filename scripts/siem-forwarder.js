@@ -1,25 +1,27 @@
-import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
 
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
-const endpoint = process.env.TRAP_SIEM_URL;\nconst wazuhFile = process.env.TRAP_WAZUH_FILE || '/output/trapman.json';
+const endpoint = process.env.TRAP_SIEM_URL;
 const token = process.env.TRAP_SIEM_TOKEN || '';
 const format = process.env.TRAP_SIEM_FORMAT || 'ecs';
+const wazuhFile = process.env.TRAP_WAZUH_FILE || '/output/trapman.json';
 const interval = Number(process.env.TRAP_SIEM_INTERVAL_MS || 5000);
 const batchSize = Math.max(1, Math.min(500, Number(process.env.TRAP_SIEM_BATCH_SIZE || 100)));
 const index = process.env.TRAP_ELASTIC_INDEX || 'trapman-events';
-if (!endpoint && format !== 'wazuh-jsonl') { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
+
 if (!SIEM_FORMATS.includes(format)) { console.error('TRAP_SIEM_FORMAT must be one of ' + SIEM_FORMATS.join(', ')); process.exit(2); }
+if (format !== 'wazuh-jsonl' && !endpoint) { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_SIEM_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
-const url = new URL(endpoint);
-if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(url.hostname)) {
-  console.error('SIEM endpoint must use HTTPS except on loopback'); process.exit(2);
-}
 if (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event', 'sentinel-dcr'].includes(format) && !token) {
   console.error('TRAP_SIEM_TOKEN is required for ' + format); process.exit(2);
+}
+const url = endpoint ? new URL(endpoint) : null;
+if (url && url.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(url.hostname)) {
+  console.error('SIEM endpoint must use HTTPS except on loopback'); process.exit(2);
 }
 await mkdir(dirname(state), { recursive: true, mode: 0o700 });
 
@@ -40,28 +42,34 @@ async function send(events, nextOffset, cursor) {
     source: process.env.TRAP_SPLUNK_SOURCE || 'trapman-next',
     sourcetype: process.env.TRAP_SPLUNK_SOURCETYPE || 'trapman:json'
   });
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: endpointHeaders(format, token),
-    body: payload,
-    signal: AbortSignal.timeout(15_000)
-  });
-  const responseText = await response.text();
-  if (!response.ok) throw new Error('SIEM collector returned HTTP ' + response.status + ': ' + responseText.slice(0, 300));
-  if (['splunk-hec', 'sentinel-dcr'].includes(format)) {
-    try {
-      const result = JSON.parse(responseText);
-      if (result.code !== undefined && result.code !== 0) throw new Error('SIEM ingestion error code ' + result.code);
-    } catch (error) {
-      if (error.message.startsWith('SIEM ingestion error')) throw error;
+  if (format === 'wazuh-jsonl') {
+    await mkdir(dirname(wazuhFile), { recursive: true, mode: 0o750 });
+    await appendFile(wazuhFile, payload, { mode: 0o640 });
+    await chmod(wazuhFile, 0o640);
+  } else {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: endpointHeaders(format, token),
+      body: payload,
+      signal: AbortSignal.timeout(15_000)
+    });
+    const responseText = await response.text();
+    if (!response.ok) throw new Error('SIEM collector returned HTTP ' + response.status + ': ' + responseText.slice(0, 300));
+    if (['splunk-hec', 'sentinel-dcr'].includes(format) && responseText) {
+      try {
+        const result = JSON.parse(responseText);
+        if (result.code !== undefined && result.code !== 0) throw new Error('SIEM ingestion error code ' + result.code);
+      } catch (error) {
+        if (error.message.startsWith('SIEM ingestion error')) throw error;
+      }
     }
-  }
-  if (['thehive-alert', 'misp-event'].includes(format)) {
-    try {
-      const result = JSON.parse(responseText);
-      if (result?.errors || (Array.isArray(result) && result.some((item) => item?.errors))) throw new Error('SIEM API reported ingestion failure');
-    } catch (error) {
-      if (error.message.includes('ingestion failure')) throw error;
+    if (['thehive-alert', 'misp-event'].includes(format) && responseText) {
+      try {
+        const result = JSON.parse(responseText);
+        if (result?.errors || (Array.isArray(result) && result.some((item) => item?.errors))) throw new Error('SIEM API reported ingestion failure');
+      } catch (error) {
+        if (error.message.includes('ingestion failure')) throw error;
+      }
     }
   }
   cursor.offset = nextOffset;
