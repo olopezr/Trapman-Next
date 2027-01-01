@@ -1,7 +1,7 @@
 name: Tests
 
 concurrency:
-  group: trapman-next-${{ github.ref }}
+  group: trapman-next-tests-\${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -12,31 +12,41 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  node:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [24]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - run: npm test
-      # Always the same secret, so that a finding comes from the change and not from the draw.
-      - run: npm run suspect -- 6000 0123456789abcdef0123456789abcdef
+          node-version: 24
+          cache: npm
+      - run: npm run check
+      - name: Deterministic suspect simulation
+        run: npm run suspect -- 6000 0123456789abcdef0123456789abcdef
         env:
           TRAP_COMPACT: '1'
 
   rust-decoys:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
-      - name: Check protocol decoys
+      - name: Test protocol decoys
+        working-directory: protocol-emulators
+        run: cargo test --locked
+      - name: Compile protocol decoys
         working-directory: protocol-emulators
         run: cargo check --locked
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose model
+        run: docker compose --profile siem --profile federation --profile wazuh config --quiet
+      - name: Build all container profiles
+        run: docker compose --profile siem --profile federation --profile wazuh build
