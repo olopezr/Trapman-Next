@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyVisitor} from '../src/intel/classifier.js';
 import {mapTechniques} from '../src/intel/attack-map.js';
+import {analyzeSessionBehavior} from '../src/intel/session-behavior.js';
 
 test('classifier reports evidence and bounded confidence without attribution',()=>{
  const r=classifyVisitor([{ts:1,ua:'curl/8.0',path:'/'}]);
@@ -82,4 +83,55 @@ test('invalid timestamps do not create synthetic rapid-cadence evidence',()=>{
  ]);
  assert.equal(r.observations.rapidRequestRatio,0);
  assert.equal(r.kind,'unknown');
+});
+
+
+test('sequence analysis identifies repeated authentication-path attempts without claiming success',()=>{
+ const events=Array.from({length:6},(_,i)=>({ts:1000+i*1000,path:'/api/login',method:'POST'}));
+ const result=analyzeSessionBehavior(events);
+ const finding=result.findings.find((item)=>item.id==='repeated-authentication-attempts');
+ assert.ok(finding);
+ assert.equal(finding.evidence.authRequests,6);
+ assert.match(finding.explanation,/success or credential validity is not inferred/);
+});
+
+test('sequence analysis identifies distinct discovery and sensitive-resource probes',()=>{
+ const events=[
+  {ts:1000,path:'/admin'},
+  {ts:2000,path:'/actuator'},
+  {ts:3000,path:'/swagger'},
+  {ts:4000,path:'/openapi'},
+  {ts:5000,path:'/.env'},
+  {ts:6000,path:'/config/backup'}
+ ];
+ const result=analyzeSessionBehavior(events);
+ assert.ok(result.findings.some((item)=>item.id==='service-and-surface-enumeration'));
+ assert.ok(result.findings.some((item)=>item.id==='sensitive-resource-probing'));
+ assert.ok(result.score>0 && result.score<=100);
+});
+
+test('sequence analysis identifies a rapid path sweep using event time, not ingestion order',()=>{
+ const events=Array.from({length:9},(_,i)=>({ts:9000-i*500,path:'/probe/'+i}));
+ const result=analyzeSessionBehavior(events);
+ const finding=result.findings.find((item)=>item.id==='rapid-path-sweep');
+ assert.ok(finding);
+ assert.equal(finding.evidence.distinctPaths,9);
+ assert.equal(finding.evidence.spanMs,4000);
+});
+
+test('sequence analysis stays quiet for ordinary low-volume browsing',()=>{
+ const result=analyzeSessionBehavior([
+  {ts:1000,path:'/products'},
+  {ts:5000,path:'/products/item-1'},
+  {ts:9000,path:'/about'}
+ ]);
+ assert.deepEqual(result.findings,[]);
+ assert.equal(result.score,0);
+});
+
+test('classifier exposes sequence findings without changing legacy visitor kind',()=>{
+ const events=Array.from({length:6},(_,i)=>({ts:1000+i*1000,ua:'Mozilla/5.0',path:'/login'}));
+ const result=classifyVisitor(events);
+ assert.equal(result.kind,'unknown');
+ assert.ok(result.behavior.findings.some((item)=>item.id==='repeated-authentication-attempts'));
 });
