@@ -56,3 +56,36 @@ test('collector replay rejection survives process restart through durable state'
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('collector authenticates each sensor with its own HMAC key and rejects malformed envelopes', async () => {
+  const received = [];
+  const server = createCollector({
+    keys: { 'edge-north': 'north-secret', 'edge-south': 'south-secret' },
+    onBatch: (events) => received.push(...events)
+  });
+  await listen(server);
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + '/v1/batches';
+    const batch = signBatch([{ id: 'evt-north', sensor_id: 'edge-north' }], 'north-secret', 'edge-north');
+    const accepted = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-trap-signature': batch.signature },
+      body: batch.body
+    });
+    assert.equal(accepted.status, 202);
+    assert.equal(received[0].sensor_id, 'edge-north');
+
+    const wrongKey = signBatch([{ id: 'evt-bad', sensor_id: 'edge-north' }], 'south-secret', 'edge-north');
+    const denied = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-trap-signature': wrongKey.signature },
+      body: wrongKey.body
+    });
+    assert.equal(denied.status, 401);
+
+    const malformed = await fetch(url, { method: 'POST', body: 'null' });
+    assert.equal(malformed.status, 400);
+  } finally {
+    await close(server);
+  }
+});
