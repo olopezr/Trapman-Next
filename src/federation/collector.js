@@ -37,7 +37,7 @@ export function createCollector({ secret = null, keys = null, onBatch = () => {}
       }
 
       const issued = Date.parse(batch.issued_at), age = now() - issued;
-      if (!Array.isArray(batch.events) || batch.events.length > maxEvents ||
+      if (!Array.isArray(batch.events) || batch.events.length < 1 || batch.events.length > maxEvents ||
           batch.events.some((event) => !event || typeof event !== 'object' || Array.isArray(event) ||
             (event.sensor_id && event.sensor_id !== sensorId)) ||
           typeof batch.batch_id !== 'string' || batch.batch_id.length < 1 || batch.batch_id.length > 128 ||
