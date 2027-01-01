@@ -534,6 +534,20 @@ A few house rules keep it safe and light: no dependencies, no outgoing connectio
 secret always gives the same maze, and `freight` without `TRAP_COMPACT` stays as it is, since running mazes are made of its
 words. Everything is invented: no real companies, people or keys. And only ever let an agent loose on a trap of your own.
 
+## Investigation timelines
+
+Build a privacy-minimized, deterministic-by-event-time view of sessions from the structured event spool:
+
+```bash
+npm run timeline -- data/events.jsonl [timeline.json]
+```
+
+The exporter groups records by sensor and session, orders requests by their event timestamps, and summarizes
+ATT&CK technique IDs, response statuses and visitor classifications. It preserves event IDs and request
+metadata for analyst pivots, rejects malformed envelopes, and applies explicit event/session limits. It does
+not merge different sessions into an actor identity: shared IPs, cookies or tokens are not proof of a common
+operator. Treat the output as an investigation aid, not attribution or proof of compromise.
+
 ## Testing
 
 To see if the maze holds, we let ARTEX, an AI attack tool, loose on it, on our own server only. Trapman has nothing to do
