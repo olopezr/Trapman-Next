@@ -70,7 +70,7 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
         }
         const timeline = buildInvestigationTimeline(events, { maxEvents: limit, maxSessions: 5000 });
         timeline.summary.malformed_json_lines = malformed;
-        timeline.sessions = timeline.sessions.slice(-50).reverse();
+        timeline.sessions = timeline.sessions.sort((a, b) => a.last_seen.localeCompare(b.last_seen)).slice(-50).reverse();
         send(200, 'application/json', JSON.stringify(timeline));
       }).catch((error) => {
         if (error.code === 'ENOENT') return json(null);
