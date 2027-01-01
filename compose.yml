@@ -21,6 +21,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    environment:
+      TRAP_EVENT_RETENTION_DAYS: ${TRAP_EVENT_RETENTION_DAYS:-30}
+      TRAP_EVENT_MAX_MB: ${TRAP_EVENT_MAX_MB:-64}
     networks: [trapman-isolated]
 
   trapman-decoys:
@@ -52,7 +55,9 @@ services:
       TRAP_FEDERATION_SECRET: ${TRAP_FEDERATION_SECRET:-}
       TRAP_COLLECTOR_HOST: 0.0.0.0
       TRAP_COLLECTOR_PORT: 9192
-      TRAP_COLLECTOR_DIR: /data/federation\n      TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json\n      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json
+      TRAP_COLLECTOR_DIR: /data/federation
+      TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json
+      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json\n      TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json\n      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json
     ports:
       - "127.0.0.1:9192:9192"
     volumes:
@@ -97,6 +102,33 @@ networks:
     internal: true
   siem-egress:
 
+  wazuh-jsonl-forwarder:
+    profiles: [wazuh]
+    build:
+      context: ./siem-forwarder
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TRAP_SIEM_FORMAT: wazuh-jsonl
+      TRAP_SIEM_SOURCE: /data/events-v1/events.jsonl
+      TRAP_SIEM_STATE: /state/cursor
+      TRAP_WAZUH_FILE: /output/trapman.json
+    volumes:
+      - trap-data:/data:ro
+      - wazuh-state:/state
+      - wazuh-output:/output
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size:8m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    networks: [trapman-isolated]
+
 volumes:
   trap-data:
   siem-state:
+  wazuh-state:
+  wazuh-output:
