@@ -168,7 +168,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
-      honey = token ? honeytokens?.inspect(token) : null;
+      const honeyCandidate = token || (/\\bht_[a-z0-9_-]{1,20}_[a-f0-9]{24}_[a-f0-9]{24}\\b/i.exec(String(sent || '').slice(0, 65536)) || [])[0] || '';\n      honey = honeyCandidate ? honeytokens?.inspect(honeyCandidate) : null;
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
       adapt.enter(host.label, started, telemetry.logFull);
