@@ -36,11 +36,11 @@ test('event spool prunes expired records and rolls oldest records when the byte 
     let saved = await readFile(join(dir, 'events.jsonl'), 'utf8');
     assert.equal(JSON.parse(saved).id, 'new');
 
-    const next = { ...current, id: 'next', occurred_at: new Date(now).toISOString() };
+    const next = { ...current, id: 'nxt', occurred_at: new Date(now).toISOString() };
     assert.equal(spool.push(next), true);
     await spool.writing;
     saved = await readFile(join(dir, 'events.jsonl'), 'utf8');
-    assert.equal(JSON.parse(saved).id, 'next');
+    assert.equal(JSON.parse(saved).id, 'nxt');
     assert.ok(Buffer.byteLength(saved) <= Buffer.byteLength(line));
     assert.equal(spool.stats().retainedEvents, 1);
     assert.equal(spool.stats().intelligence.techniques[0].id, 'T1595');
