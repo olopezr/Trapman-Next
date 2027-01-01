@@ -1,4 +1,5 @@
 import { mapTechniques } from './attack-map.js';
+import { analyzeSessionBehavior } from './session-behavior.js';
 const BOT = /(?:python-requests|curl|wget|go-http-client|httpx|aiohttp|masscan|nmap|zgrab)/i;
 // Match identifiable crawler products, not broad vendor or generic "agent" words.
 const AI_CRAWLER = /(?:gptbot|oai-searchbot|claudebot|claude-searchbot|perplexitybot|anthropic-ai|amazonbot|bytespider|meta-externalagent|ccbot|youbot)/i;
@@ -32,8 +33,9 @@ export function classifyVisitor(events) {
     reasons.push('varied paths and human-like pauses');
   } else reasons.push('insufficient behavioral evidence');
   const techniques = [...new Map(list.flatMap(mapTechniques).map((t) => [t.id, t])).values()];
+  const behavior = analyzeSessionBehavior(list);
   return {
-    kind, confidence, reasons, techniques,
+    kind, confidence, reasons, techniques, behavior,
     observations: {
       requests: list.length,
       uniquePaths: unique,
