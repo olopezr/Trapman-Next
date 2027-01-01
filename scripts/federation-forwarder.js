@@ -12,6 +12,7 @@ const interval = Number(process.env.TRAP_FEDERATION_INTERVAL_MS || 5000);
 const batchSize = Math.max(1, Math.min(500, Number(process.env.TRAP_FEDERATION_BATCH_SIZE || 100)));
 
 if (!endpoint || !secret) { console.error('TRAP_FEDERATION_URL and TRAP_FEDERATION_SECRET are required'); process.exit(2); }
+if (Buffer.byteLength(secret) < 32) { console.error('TRAP_FEDERATION_SECRET must contain at least 32 bytes'); process.exit(2); }
 if (!/^[a-zA-Z0-9._-]{1,80}$/.test(sensorId)) { console.error('TRAP_SENSOR_ID must use 1-80 letters, digits, dot, underscore or hyphen'); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_FEDERATION_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
 const url = new URL(endpoint);
