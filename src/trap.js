@@ -11,6 +11,7 @@ import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
 import { classifyVisitor } from './intel/classifier.js';
 import { eventEnvelope } from './events/envelope.js';
+import { Honeytokens } from './honeytokens.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -53,7 +54,7 @@ function unreadable(code) {
   return `HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
 }
 
-export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool = null, adapt, firewall }) {
+export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool = null, honeytokens = null, adapt, firewall }) {
   const censor = makeCensor(world), cookie = makeCookie(world);
   let connections = 0;
   const buckets = new Map(), busy = new Map();
@@ -167,6 +168,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
+      const honey = token ? honeytokens?.inspect(token) : null;
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
       adapt.enter(host.label, started, telemetry.logFull);
@@ -247,7 +249,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     intelHistory.delete(sid); intelHistory.set(sid, history);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
     ev.intel = classifyVisitor(history);
-    const versioned = eventEnvelope({ ...ev, techniques: ev.intel.techniques });
+    const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, techniques: ev.intel.techniques });
     eventSpool?.push(versioned);
     telemetry.record(ev);
     adapt.observe(ev);
