@@ -591,3 +591,23 @@ it on, keep the licence and the [NOTICE](NOTICE) file with the credit, and say w
 come under the same licence.
 
 I built this with my trusted sidekicks Claude Opus 5.6 and Sonnet 5.6.
+
+
+## Cross-sensor investigations
+
+Create bounded cross-sensor investigation groups from structured event envelopes:
+
+`buildCrossSensorInvestigations(events, { secret, windowMs })` in
+`src/intel/cross-sensor.js` uses a keyed HMAC fingerprint of validated source addresses;
+raw addresses are never included in the output. It reports distinct sensor/session counts,
+event IDs, time span and explicit evidence labels. The confidence label is deliberately
+conservative: `moderate` requires at least three sensors and observations within the
+configured time window; all other cross-sensor groups remain `low`.
+
+A shared address is only a correlation clue. NAT, proxies, shared egress, address reuse
+and sensor placement can produce unrelated matches. These groups are not actor identities,
+do not establish common control, compromise or attribution. The function requires a
+32-byte-or-longer secret and enforces event/group bounds; protect and rotate the secret
+consistently across the sensors that must correlate, and treat a secret rotation as a new
+correlation namespace. The implementation is an offline analysis primitive and does not
+change collector ingestion or automatically persist cross-sensor investigation state.
