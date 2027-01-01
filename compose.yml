@@ -24,6 +24,7 @@ services:
     environment:
       TRAP_EVENT_RETENTION_DAYS: ${TRAP_EVENT_RETENTION_DAYS:-30}
       TRAP_EVENT_MAX_MB: ${TRAP_EVENT_MAX_MB:-64}
+      TRAP_SENSOR_ID: ${TRAP_SENSOR_ID:-local}
     networks: [trapman-isolated]
 
   trapman-decoys:
@@ -61,6 +62,8 @@ services:
       TRAP_COLLECTOR_DIR: /data/federation
       TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json
       TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json
+      TRAP_FEDERATION_KEYS_JSON: ${TRAP_FEDERATION_KEYS_JSON:-}
+      TRAP_FEDERATION_CORRELATION_SECRET: ${TRAP_FEDERATION_CORRELATION_SECRET:-}
     ports:
       - "127.0.0.1:9192:9192"
     volumes:
@@ -101,6 +104,32 @@ services:
     networks: [siem-egress]
 
 
+  federation-forwarder:
+    profiles: [federation]
+    build:
+      context: .
+      dockerfile: siem-forwarder/Dockerfile
+    command: ["node", "scripts/federation-forwarder.js"]
+    restart: unless-stopped
+    environment:
+      TRAP_FEDERATION_URL: ${TRAP_FEDERATION_URL:-http://federation-collector:9192/v1/batches}
+      TRAP_FEDERATION_SECRET: ${TRAP_FEDERATION_SECRET:-}
+      TRAP_SENSOR_ID: ${TRAP_SENSOR_ID:-local}
+      TRAP_FEDERATION_SOURCE: /data/events-v1/events.jsonl
+      TRAP_FEDERATION_STATE: /state/cursor
+    volumes:
+      - trap-data:/data:ro
+      - federation-state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    networks: [trapman-isolated, federation-egress]
+
   wazuh-jsonl-forwarder:
     profiles: [wazuh]
     build:
@@ -129,9 +158,11 @@ networks:
   trapman-isolated:
     internal: true
   siem-egress:
+  federation-egress:
 
 volumes:
   trap-data:
   siem-state:
   wazuh-state:
   wazuh-output:
+  federation-state:
