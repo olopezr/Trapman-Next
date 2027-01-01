@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-fn smtp(mut stream: TcpStream) {
+fn smtp(stream: &mut TcpStream) {
     let _ = stream.write_all(b"220 mail.tarnwick.invalid ESMTP ready\r\n");
     let mut buffer = [0u8; 1024];
     if let Ok(size) = stream.read(&mut buffer) {
@@ -22,7 +22,7 @@ fn smtp(mut stream: TcpStream) {
     }
 }
 
-fn imap(mut stream: TcpStream) {
+fn imap(stream: &mut TcpStream) {
     let _ = stream.write_all(b"* OK IMAP4rev1 mail.tarnwick.invalid ready\r\n");
     let mut buffer = [0u8; 1024];
     if let Ok(size) = stream.read(&mut buffer) {
@@ -39,7 +39,7 @@ fn imap(mut stream: TcpStream) {
     }
 }
 
-fn mysql(mut stream: TcpStream) {
+fn mysql(stream: &mut TcpStream) {
     // Protocol-10 handshake only. No account lookup or authentication response is implemented.
     let mut payload = Vec::new();
     payload.push(10);
@@ -69,7 +69,7 @@ fn mysql(mut stream: TcpStream) {
     let _ = stream.read(&mut ignored);
 }
 
-fn modbus(mut stream: TcpStream) {
+fn modbus(stream: &mut TcpStream) {
     let mut request = [0u8; 260];
     if let Ok(size) = stream.read(&mut request) {
         // Modbus/TCP exception response: explicitly reject every function (especially writes).
@@ -88,10 +88,10 @@ fn reply(mut stream: TcpStream, port: u16) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     match port {
         2222 => { let _ = stream.write_all(b"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n"); }
-        2525 => smtp(stream),
-        1143 => imap(stream),
-        13306 => mysql(stream),
-        1502 => modbus(stream),
+        2525 => smtp(&mut stream),
+        1143 => imap(&mut stream),
+        13306 => mysql(&mut stream),
+        1502 => modbus(&mut stream),
         25432 => {
             let mut startup = [0u8; 4096];
             if stream.read(&mut startup).is_ok() {
