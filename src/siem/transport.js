@@ -1,7 +1,7 @@
 import { toEcs, toCef } from './format.js';
 
 const INDEX = /^[a-z0-9._-]{1,255}$/;
-export const SIEM_FORMATS = Object.freeze(['ecs', 'cef', 'elastic-bulk', 'splunk-hec', 'sentinel-dcr', 'thehive-alert', 'misp-event']);
+export const SIEM_FORMATS = Object.freeze(['ecs', 'cef', 'elastic-bulk', 'splunk-hec', 'sentinel-dcr', 'thehive-alert', 'misp-event', 'wazuh-jsonl']);
 
 export function buildPayload(format, events, options = {}) {
   if (!Array.isArray(events) || !events.length) throw new Error('at least one event is required');
@@ -34,7 +34,7 @@ export function buildPayload(format, events, options = {}) {
       });
     }).join('');
   }
-  if (format === 'sentinel-dcr') return JSON.stringify(events.map(toEcs));
+  if (format === 'sentinel-dcr') return JSON.stringify(events.map(toEcs));\n  if (format === 'wazuh-jsonl') return events.map((event) => JSON.stringify(toEcs(event))).join('\\n') + '\\n';
   if (format === 'thehive-alert') {
     return JSON.stringify(events.map((event) => {
       const ip = event.source?.ip || 'unknown';
@@ -82,7 +82,7 @@ export function endpointHeaders(format, token) {
   if (token) {
     if (format === 'splunk-hec') headers.authorization = 'Splunk ' + token;
     else if (format === 'elastic-bulk') headers.authorization = 'ApiKey ' + token;
-    else if (format === 'thehive-alert') headers['x-apikey'] = token;
+    else if (format === 'thehive-alert') headers.authorization = 'Bearer ' + token;
     else if (format === 'misp-event') headers.authorization = token;
     else headers.authorization = 'Bearer ' + token;
   }
