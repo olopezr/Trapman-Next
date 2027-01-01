@@ -23,10 +23,18 @@ for (const event of rows) {
   if (!sessions.has(key)) sessions.set(key, []);
   sessions.get(key).push(event);
 }
-const report = [...sessions].map(([sid, events]) => {
-  const expected = events.find((event) => typeof event.expected === 'string' && event.expected)?.expected ?? null;
-  const result = classifyVisitor(events);
-  return { sid, expected, result };
-});
+const report = [...sessions]
+  .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  .map(([sid, events]) => {
+    const labels = [...new Set(events
+      .map((event) => event.expected)
+      .filter((label) => typeof label === 'string' && label.length > 0))];
+    if (labels.length > 1) {
+      throw new Error(`conflicting expected labels for session "${sid}": ${labels.sort().join(', ')}`);
+    }
+    const expected = labels[0] ?? null;
+    const result = classifyVisitor(events);
+    return { sid, expected, result };
+  });
 const metrics = evaluateLabels(report.map((row) => ({ expected: row.expected, predicted: row.result.kind, confidence: row.result.confidence })));
 process.stdout.write(JSON.stringify({ schema: 'trapman.ai-lab/v3', metrics, report }, null, 2) + '\n');
