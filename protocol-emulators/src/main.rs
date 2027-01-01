@@ -186,8 +186,8 @@ fn main() {
                 if let Ok((size, peer)) = dns.recv_from(&mut buffer) {
                     if size >= 12 {
                         let mut response = buffer[..size].to_vec();
-                        response[2] = 0x81;
-                        response[3] = 0x83;
+                        response[2] = buffer[2] | 0x80;
+                        response[3] = 0x03;
                         response[6..12].fill(0);
                         let _ = dns.send_to(&response, peer);
                     }
