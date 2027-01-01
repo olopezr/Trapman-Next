@@ -11,7 +11,12 @@ export function classifyVisitor(events) {
   const scriptedClient = userAgents.some((ua) => BOT.test(ua));
   const paths = list.map((event) => String(event.path || ''));
   // Sort valid timestamps before measuring cadence: ingestion order can differ from event time.
-  const timestamps = list.map((event) => Number(event.ts)).filter((ts) => Number.isFinite(ts)).sort((a, b) => a - b);
+  const timestamps = list
+    .map((event) => event.ts)
+    .filter((value) => value !== null && value !== undefined && value !== '')
+    .map(Number)
+    .filter((ts) => Number.isFinite(ts))
+    .sort((a, b) => a - b);
   const gaps = timestamps.slice(1).map((ts, index) => ts - timestamps[index]).filter((n) => n >= 0);
   const unique = new Set(paths).size;
   const burst = gaps.length ? gaps.filter((n) => n < 500).length / gaps.length : 0;
