@@ -27,3 +27,17 @@ test('cross-sensor correlation persists HMAC fingerprints without storing raw ad
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('correlator refuses corrupt state and ignores invalid IP values', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-correlation-corrupt-'));
+  const file = join(dir, 'correlation.json');
+  try {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(file, '{not-json');
+    await assert.rejects(SensorCorrelator.open({ secret: 'shared-secret', file }), /refusing startup/);
+    const clean = new SensorCorrelator({ secret: 'shared-secret' });
+    assert.equal(clean.observe({ source: { ip: 'not-an-ip' }, sensor_id: 'x' }), null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
