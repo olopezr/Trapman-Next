@@ -21,16 +21,13 @@ export class SensorCorrelator {
       await mkdir(dirname(correlator.file), { recursive: true, mode: 0o700 });
       try {
         const saved = JSON.parse(await readFile(correlator.file, 'utf8'));
-        if (saved?.version === 1 && Array.isArray(saved.entries)) {
-          for (const [key, value] of saved.entries) {
-            if (typeof key === 'string' && value && Number.isFinite(value.last_seen) && Array.isArray(value.sensors)) {
-              correlator.entries.set(key, {
-                first_seen: Number(value.first_seen) || value.last_seen,
-                last_seen: value.last_seen,
-                sensors: [...new Set(value.sensors.filter((x) => typeof x === 'string'))].slice(-64)
-              });
-            }
-          }
+        if (!saved || saved.version !== 1 || !Array.isArray(saved.entries) || saved.entries.some((pair) => !Array.isArray(pair) || typeof pair[0] !== 'string' || !pair[1] || !Number.isFinite(pair[1].last_seen) || !Array.isArray(pair[1].sensors))) throw new Error('invalid correlation-state schema');
+        for (const [key, value] of saved.entries) {
+          correlator.entries.set(key, {
+            first_seen: Number(value.first_seen) || value.last_seen,
+            last_seen: value.last_seen,
+            sensors: [...new Set(value.sensors.filter((x) => typeof x === 'string'))].slice(-64)
+          });
         }
         await chmod(correlator.file, 0o600);
       } catch (error) {
