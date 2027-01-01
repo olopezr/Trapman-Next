@@ -17,7 +17,7 @@ The `feat/security-hardening` branch contains:
 - Versioned privacy-minimized event envelope and bounded local JSONL spool, wired into the HTTP request path.
 - HMAC-signed federation batches and an opt-in HTTP collector (place behind an mTLS reverse proxy for remote sensors).
 - Scoped synthetic honeytokens, CLI issuance/inspection, and request-time detection of their reuse.
-- ECS/CEF formatters that do not transmit data.
+- ECS/CEF formatters and an opt-in forwarder running in a separate container with dedicated outbound network access.
 - Per-session intelligence is attached to existing telemetry; privacy-minimized v1 events are also written to a bounded JSONL spool.
 - Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands, Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
 
@@ -54,6 +54,15 @@ Optional federation collector (use a long random secret; put a separately manage
 ```bash
 export TRAP_FEDERATION_SECRET="$(openssl rand -hex 32)"
 docker compose --profile federation up --build federation-collector
+```
+
+Optional SIEM forwarder (configure an HTTPS ingestion endpoint and token; only this separate service receives outbound network access):
+
+```bash
+export TRAP_SIEM_URL='https://siem.example/ingest'
+export TRAP_SIEM_TOKEN='replace-me'
+export TRAP_SIEM_FORMAT=ecs # or cef
+docker compose --profile siem up --build siem-forwarder
 ```
 
 Defaults bind the decoy ports to all interfaces. Run them only in a dedicated isolated
