@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export class ReplayStore {
-  constructor({ file = null, ttlMs = 300_000, maxEntries = 10_000, now = Date.now } = {}) {
+  constructor({ file = null, ttlMs = 420_000, maxEntries = 10_000, now = Date.now } = {}) {
     this.file = file;
     this.ttlMs = ttlMs;
     this.maxEntries = maxEntries;
