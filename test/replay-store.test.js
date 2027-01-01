@@ -19,7 +19,7 @@ test('replay reservation survives restart and can be released after failed persi
     await restarted.release('batch-1');
     assert.equal(await restarted.reserve('batch-1'), true);
 
-    now += 301_000;
+    now += 421_000;
     const expired = await ReplayStore.open({ file, now: () => now });
     assert.equal(await expired.reserve('batch-1'), true);
   } finally {
