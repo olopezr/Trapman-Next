@@ -27,7 +27,7 @@ export function analyzeSessionBehavior(events) {
   const uniquePaths = new Set(paths);
   const authPaths = paths.filter((path) => segments(path).some((part) => AUTH_SEGMENTS.has(part)));
   const discoveryPaths = [...new Set(paths.filter((path) => segments(path).some((part) => DISCOVERY_SEGMENTS.has(part))))];
-  const sensitivePaths = [...new Set(paths.filter((path) => SENSITIVE_PATH.test(path)))];
+  const sensitivePaths = [...new Set(paths.filter((path) => segments(path).some((part) => part === '.env' || part === '.git' || SENSITIVE_SEGMENT.test(part))))];
   const times = list.map(timestamp).filter((value) => value !== null).sort((a, b) => a - b);
   const spanMs = times.length >= 2 ? times[times.length - 1] - times[0] : null;
   const findings = [];
