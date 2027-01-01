@@ -22,10 +22,14 @@ const replayStore = await ReplayStore.open({
   ttlMs: 300_000,
   maxEntries: 10_000
 });
+const eventMaxMb = Number(process.env.TRAP_COLLECTOR_EVENT_MAX_MB || 256);
+const eventRetentionDays = Number(process.env.TRAP_COLLECTOR_EVENT_RETENTION_DAYS || 30);
+if (!Number.isInteger(eventMaxMb) || eventMaxMb < 1 || eventMaxMb > 4096) throw new Error('TRAP_COLLECTOR_EVENT_MAX_MB must be an integer from 1 to 4096');
+if (!Number.isInteger(eventRetentionDays) || eventRetentionDays < 1 || eventRetentionDays > 3650) throw new Error('TRAP_COLLECTOR_EVENT_RETENTION_DAYS must be an integer from 1 to 3650');
 const eventSpool = await new EventSpool({
   dir: process.env.TRAP_COLLECTOR_EVENTS_DIR || join(dir, 'events'),
-  maxBytes: Number(process.env.TRAP_COLLECTOR_EVENT_MAX_MB || 256) * 1024 * 1024,
-  retentionDays: Number(process.env.TRAP_COLLECTOR_EVENT_RETENTION_DAYS || 30)
+  maxBytes: eventMaxMb * 1024 * 1024,
+  retentionDays: eventRetentionDays
 }).load();
 eventSpool.start();
 const correlator = await SensorCorrelator.open({
