@@ -5,7 +5,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "start": "node src/main.js",
     "token": "node src/token.js",
@@ -14,6 +16,8 @@
     "suspect": "node scripts/suspect.js",
     "honeytoken": "node scripts/honeytoken.js",
     "ai-lab": "node scripts/ai-lab.js",
-    "check": "node --check src/main.js && node --test test/*.test.js"
+    "check": "node --check src/main.js && node --check scripts/siem-forwarder.js && node --check scripts/collector.js && node --check scripts/stix-export.js && node --check scripts/taxii-push.js && node --test test/*.test.js",
+    "stix-export": "node scripts/stix-export.js",
+    "taxii-push": "node scripts/taxii-push.js"
   }
 }
