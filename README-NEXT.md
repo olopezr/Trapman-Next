@@ -117,9 +117,14 @@ Replay a telemetry JSON array:
 node scripts/replay.js data/sample-events.json
 ~~~
 
-The AI Lab currently provides offline replay, simple visitor classification and summary metrics.
-It is not a full autonomous-agent orchestration platform, agent sandbox or red-team benchmark
-suite. Use a separate disposable test network and synthetic targets for agent experiments.
+The AI Lab groups JSONL events by `sid`, classifies each session and reports labelled-corpus
+metrics: accuracy, coverage, macro precision/recall/F1, per-class support and a confusion matrix.
+The report schema is `trapman.ai-lab/v2`. Events with an `expected` string label contribute to
+evaluation; unlabelled sessions remain in the report but are excluded from classification scores.
+Malformed JSON fails with a line number and inputs are capped at 64 MiB. This is a reproducible
+classifier evaluation harness, not a full autonomous-agent orchestration platform, agent sandbox
+or red-team benchmark suite. Use a separate disposable test network and synthetic targets for
+agent experiments.
 
 ## Federation
 
