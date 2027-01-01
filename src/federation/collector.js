@@ -21,6 +21,7 @@ export function createCollector({ secret = null, keys = null, onBatch = () => {}
       const body = Buffer.concat(parts).toString('utf8');
       let batch;
       try { batch = JSON.parse(body); } catch { res.writeHead(400).end(); return; }
+      if (!batch || typeof batch !== 'object' || Array.isArray(batch)) { res.writeHead(400).end(); return; }
       const sensorId = String(batch.sensor_id || '');
       if (batch.schema !== 'trapman.batch/v1' || !/^[a-zA-Z0-9._-]{1,80}$/.test(sensorId)) {
         res.writeHead(400).end(); return;
