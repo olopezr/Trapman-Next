@@ -87,6 +87,9 @@ services:
     environment:
       TRAP_SIEM_URL: ${TRAP_SIEM_URL:-}
       TRAP_SIEM_TOKEN: ${TRAP_SIEM_TOKEN:-}
+      TRAP_AZURE_TENANT_ID: ${TRAP_AZURE_TENANT_ID:-}
+      TRAP_AZURE_CLIENT_ID: ${TRAP_AZURE_CLIENT_ID:-}
+      TRAP_AZURE_CLIENT_SECRET: ${TRAP_AZURE_CLIENT_SECRET:-}
       TRAP_SIEM_FORMAT: ${TRAP_SIEM_FORMAT:-ecs}
       TRAP_SIEM_SOURCE: /data/events-v1/events.jsonl
       TRAP_SIEM_STATE: /state/cursor
