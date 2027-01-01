@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openJsonlSnapshot } from '../src/events/jsonl-reader.js';
@@ -20,7 +20,7 @@ test('JSONL snapshot fingerprint remains stable for small append-only files and 
     assert.equal(records[0].offset, Buffer.byteLength(first));
     await firstSnapshot.close();
 
-    await appendFile(file, '"}\n');
+    await appendFile(file, '}\n');
     const secondSnapshot = await openJsonlSnapshot(file);
     assert.equal(secondSnapshot.fingerprint, firstFingerprint);
     const appended = [];
