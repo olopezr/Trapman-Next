@@ -26,3 +26,15 @@ test('replay reservation survives restart and can be released after failed persi
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('replay store fails closed if its durable state is corrupt', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-replay-corrupt-'));
+  const file = join(dir, 'replay.json');
+  try {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(file, '{not-json');
+    await assert.rejects(ReplayStore.open({ file }), /refusing startup/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
