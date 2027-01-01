@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { isIP } from 'node:net';
 
 export class SensorCorrelator {
   constructor({ secret, file = null, ttlMs = 30 * 86400_000, maxKeys = 50_000, now = Date.now } = {}) {
@@ -52,9 +53,9 @@ export class SensorCorrelator {
 
   observe(event) {
     const ip = String(event?.source?.ip || '').trim();
-    if (!ip || ip.length > 64) return null;
+    if (!ip || ip.length > 64 || !isIP(ip)) return null;
     const key = this.fingerprint(ip);
-    const at = Date.parse(event.occurred_at || '') || this.now();
+    const parsedAt = Date.parse(event.occurred_at || '');\n    const at = Number.isFinite(parsedAt) ? parsedAt : this.now();
     const sensor = String(event.sensor_id || 'unknown').slice(0, 80);
     let entry = this.entries.get(key);
     if (!entry) {
