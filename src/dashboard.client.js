@@ -233,7 +233,8 @@ async function refresh() {
     renderTiles(data.totals, data.whole);
     renderSessions(data);
     renderNetworks(data);
-    renderLearned(data.learned);\n    renderIntel(data.events);
+    renderLearned(data.learned);
+    renderIntel(data.events);
     renderAdapt(data.adapt, data.totals.blocked);
     await networkMap.update(data, asked, get, () => asked === run);
     if (asked !== run) return;
