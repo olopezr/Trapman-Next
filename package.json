@@ -13,6 +13,7 @@
     "sim": "node scripts/sim.js",
     "suspect": "node scripts/suspect.js",
     "honeytoken": "node scripts/honeytoken.js",
+    "ai-lab": "node scripts/ai-lab.js",
     "check": "node --check src/main.js && node --test test/*.test.js"
   }
 }
