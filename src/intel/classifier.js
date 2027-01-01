@@ -3,13 +3,16 @@ const BOT = /(?:python-requests|curl|wget|go-http-client|httpx|aiohttp|masscan|n
 // Match identifiable crawler products, not broad vendor or generic "agent" words.
 const AI_CRAWLER = /(?:gptbot|oai-searchbot|claudebot|claude-searchbot|perplexitybot|anthropic-ai|amazonbot|bytespider|meta-externalagent|ccbot|youbot)/i;
 export function classifyVisitor(events) {
-  const list = Array.isArray(events) ? events : [events];
-  const userAgents = list.map((event) => String(event?.ua || '')).filter(Boolean);
+  // Treat malformed inputs as absent telemetry; never let one bad row break a session.
+  const list = (Array.isArray(events) ? events : [events])
+    .filter((event) => event && typeof event === 'object' && !Array.isArray(event));
+  const userAgents = list.map((event) => String(event.ua || '')).filter(Boolean);
   const aiCrawler = userAgents.some((ua) => AI_CRAWLER.test(ua));
   const scriptedClient = userAgents.some((ua) => BOT.test(ua));
-  const paths = list.map((event) => String(event?.path || ''));
-  const timestamps = list.map((event) => Number(event?.ts));
-  const gaps = timestamps.slice(1).map((ts, index) => ts - timestamps[index]).filter((n) => Number.isFinite(n) && n >= 0);
+  const paths = list.map((event) => String(event.path || ''));
+  // Sort valid timestamps before measuring cadence: ingestion order can differ from event time.
+  const timestamps = list.map((event) => Number(event.ts)).filter((ts) => Number.isFinite(ts)).sort((a, b) => a - b);
+  const gaps = timestamps.slice(1).map((ts, index) => ts - timestamps[index]).filter((n) => n >= 0);
   const unique = new Set(paths).size;
   const burst = gaps.length ? gaps.filter((n) => n < 500).length / gaps.length : 0;
   let kind = 'unknown', confidence = 0.25, reasons = [];
