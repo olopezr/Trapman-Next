@@ -6,7 +6,12 @@ import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transpo
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
 const endpoint = process.env.TRAP_SIEM_URL;
-const token = process.env.TRAP_SIEM_TOKEN || '';\nconst azureTenant = process.env.TRAP_AZURE_TENANT_ID || '';\nconst azureClient = process.env.TRAP_AZURE_CLIENT_ID || '';\nconst azureSecret = process.env.TRAP_AZURE_CLIENT_SECRET || '';\nconst hasAzureCredentials = !!(azureTenant && azureClient && azureSecret);\nconst hasPartialAzureCredentials = !!(azureTenant || azureClient || azureSecret) && !hasAzureCredentials;
+const token = process.env.TRAP_SIEM_TOKEN || '';
+const azureTenant = process.env.TRAP_AZURE_TENANT_ID || '';
+const azureClient = process.env.TRAP_AZURE_CLIENT_ID || '';
+const azureSecret = process.env.TRAP_AZURE_CLIENT_SECRET || '';
+const hasAzureCredentials = !!(azureTenant && azureClient && azureSecret);
+const hasPartialAzureCredentials = !!(azureTenant || azureClient || azureSecret) && !hasAzureCredentials;
 const format = process.env.TRAP_SIEM_FORMAT || 'ecs';
 const wazuhFile = process.env.TRAP_WAZUH_FILE || '/output/trapman.json';
 const interval = Number(process.env.TRAP_SIEM_INTERVAL_MS || 5000);
@@ -16,7 +21,8 @@ const index = process.env.TRAP_ELASTIC_INDEX || 'trapman-events';
 if (!SIEM_FORMATS.includes(format)) { console.error('TRAP_SIEM_FORMAT must be one of ' + SIEM_FORMATS.join(', ')); process.exit(2); }
 if (format !== 'wazuh-jsonl' && !endpoint) { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_SIEM_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
-if (hasPartialAzureCredentials) { console.error('All TRAP_AZURE_TENANT_ID, TRAP_AZURE_CLIENT_ID and TRAP_AZURE_CLIENT_SECRET values are required together'); process.exit(2); }\nif (format === 'sentinel-dcr' && !token && !hasAzureCredentials) { console.error('Sentinel DCR needs TRAP_SIEM_TOKEN or Azure client credentials'); process.exit(2); }\nif (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event'].includes(format) && !token) {
+if (hasPartialAzureCredentials) { console.error('All TRAP_AZURE_TENANT_ID, TRAP_AZURE_CLIENT_ID and TRAP_AZURE_CLIENT_SECRET values are required together'); process.exit(2); }
+if (format === 'sentinel-dcr' && !token && !hasAzureCredentials) { console.error('Sentinel DCR needs TRAP_SIEM_TOKEN or Azure client credentials'); process.exit(2); }\nif (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event'].includes(format) && !token) {
   console.error('TRAP_SIEM_TOKEN is required for ' + format); process.exit(2);
 }
 const url = endpoint ? new URL(endpoint) : null;
