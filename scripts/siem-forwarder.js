@@ -33,6 +33,7 @@ if (url && url.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].inclu
   console.error('SIEM endpoint must use HTTPS except on loopback'); process.exit(2);
 }
 await mkdir(dirname(state), { recursive: true, mode: 0o700 });
+await chmod(dirname(state), 0o700);
 
 async function saveCursor(cursor) {
   const temp = state + '.' + randomUUID() + '.tmp';
