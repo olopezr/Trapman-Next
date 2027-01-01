@@ -58,6 +58,7 @@ Default event data path: data/events-v1/events.jsonl.
 
 - TRAP_EVENT_RETENTION_DAYS: default 30; allowed integer range 1–3650.
 - TRAP_EVENT_MAX_MB: default 64 MiB; allowed integer range 1–4096.
+- Federated collector spool: default 256 MiB and 30 days; configured by TRAP_COLLECTOR_EVENT_MAX_MB and TRAP_COLLECTOR_EVENT_RETENTION_DAYS.
 - Queue defaults: 4,096 records and 8 MiB.
 - Event file mode 0600; event directory mode 0700.
 - Records are removed when expired and oldest records are compacted when the byte cap is reached.
@@ -76,7 +77,8 @@ appropriate access and deletion controls.
 - Use one high-entropy secret per sensor via TRAP_FEDERATION_KEYS_JSON where practical.
 - Use a separate long-lived TRAP_FEDERATION_CORRELATION_SECRET; protect and back it up.
 - Replay identifiers are kept durably for the five-minute accepted batch window. Correlation
-  state has a bounded entry count and 30-day expiry.
+  state has a bounded entry count and 30-day expiry. The federated event spool defaults to a 30-day
+  retention and 256 MiB size cap, independently configurable from sensor spools.
 - Invalid or corrupt state files cause the process to fail closed; restore valid protected
   state rather than deleting it to bypass replay protection.
 - Do not expose port 9192 directly. Put a TLS/mTLS reverse proxy in front of the HTTP collector
