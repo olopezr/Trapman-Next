@@ -37,6 +37,12 @@ npm run honeytoken -- issue gitlab
 npm run honeytoken -- inspect ht_gitlab_...
 ```
 
+Evaluate labelled JSONL sessions with the AI Lab:
+
+```bash
+npm run ai-lab -- data/labelled-events.jsonl
+```
+
 Replay a telemetry JSON array:
 
 ```bash
@@ -72,4 +78,4 @@ real users, relays mail, runs database queries, or proxies traffic.
 
 ## Important limitations
 
-The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. SIEM modules format events but do not transmit them; use an external collector with explicit egress policy. The federation HTTP collector verifies timestamped, replay-protected HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
+The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. The forwarder sends ECS/CEF over HTTPS to a configured generic ingestion endpoint; native vendor-specific Wazuh/Elastic/Sentinel connectors are not included. It runs separately on an opt-in egress network. The federation HTTP collector verifies timestamped, replay-protected HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
