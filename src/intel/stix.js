@@ -51,14 +51,14 @@ export function buildStixBundle(events, { now = Date.now(), includePrivate = fal
       name: 'Source address observed by Trapman Next',
       description: 'Observed contacting a defensive low-interaction honeypot. This observation is not proof of malicious ownership or attribution.',
       indicator_types: ['malicious-activity'],
-      pattern: '[' + family + ':value = ' + JSON.stringify(ip) + ']',
+      pattern: '[' + family + ':value = \' ' + ip + ' \']',
       pattern_type: 'stix', pattern_version: '2.1',
       valid_from: created, created_by_ref: identityId,
       confidence: 35, labels: ['honeypot-observed', 'trapman-next'],
       x_trapman_observation_count: item.count
     };
   });
-  return { type: 'bundle', id: 'bundle--' + randomUUID(), spec_version: '2.1', objects: [identity, ...indicators] };
+  return { type: 'bundle', id: 'bundle--' + randomUUID(), objects: [identity, ...indicators] };
 }
 
 export { publicAddress };
