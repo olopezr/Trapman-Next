@@ -104,8 +104,8 @@ services:
   wazuh-jsonl-forwarder:
     profiles: [wazuh]
     build:
-      context: ./siem-forwarder
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: siem-forwarder/Dockerfile
     restart: unless-stopped
     environment:
       TRAP_SIEM_FORMAT: wazuh-jsonl
