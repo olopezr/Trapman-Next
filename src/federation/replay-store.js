@@ -16,6 +16,7 @@ export class ReplayStore {
     const store = new ReplayStore(options);
     if (store.file) {
       await mkdir(dirname(store.file), { recursive: true, mode: 0o700 });
+      await chmod(dirname(store.file), 0o700);
       try {
         const saved = JSON.parse(await readFile(store.file, 'utf8'));
         if (!saved || saved.version !== 1 || !Array.isArray(saved.entries) || saved.entries.some((pair) => !Array.isArray(pair) || typeof pair[0] !== 'string' || !Number.isFinite(pair[1]))) throw new Error('invalid replay-state schema');
