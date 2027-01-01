@@ -88,6 +88,12 @@ and rebuilt when the spool is pruned. These are heuristic model-confidence summa
 calibrated probabilities or evidence of malicious intent. Configure a longer or shorter period
 based on your lawful basis and retention policy.
 
+Classifier user-agent matching is session-wide: an earlier scripted client identifier is
+not lost when the final request changes its user-agent. AI crawler classification requires a
+known crawler identifier (for example GPTBot or ClaudeBot); generic vendor names and the word
+"agent" are not sufficient. User-agent strings are self-declared and can be spoofed, so these
+labels remain heuristic observations rather than verified identities.
+
 The normalized event contains request metadata, source IP/user-agent, visitor classification,
 confidence, defensive activity, ATT&CK hypotheses and honeytoken scope. It deliberately excludes
 the raw request body. Full raw capture remains disabled unless TRAP_CAPTURE=1; captured traffic
