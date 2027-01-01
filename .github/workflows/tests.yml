@@ -20,7 +20,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - run: npm run check
       - name: Deterministic suspect simulation
         run: npm run suspect -- 6000 0123456789abcdef0123456789abcdef
