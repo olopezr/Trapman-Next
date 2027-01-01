@@ -55,7 +55,8 @@ export class SensorCorrelator {
     const ip = String(event?.source?.ip || '').trim();
     if (!ip || ip.length > 64 || !isIP(ip)) return null;
     const key = this.fingerprint(ip);
-    const parsedAt = Date.parse(event.occurred_at || '');\n    const at = Number.isFinite(parsedAt) ? parsedAt : this.now();
+    const parsedAt = Date.parse(event.occurred_at || '');
+    const at = Number.isFinite(parsedAt) ? parsedAt : this.now();
     const sensor = String(event.sensor_id || 'unknown').slice(0, 80);
     let entry = this.entries.get(key);
     if (!entry) {
