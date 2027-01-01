@@ -12,6 +12,7 @@ import { createTrap } from './trap.js';
 import { Access } from './access.js';
 import { createDashboard } from './dashboard.js';
 import { EventSpool } from './events/spool.js';
+import { Honeytokens } from './honeytokens.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const listen = (server, port, host) => new Promise((resolve, reject) => {
@@ -32,7 +33,7 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   const eventSpool = persist ? new EventSpool({ dir: join(cfg.dataDir, 'events-v1') }) : null;
   await eventSpool?.load();
   await capture.load({ version: VERSION, node: process.version, domain: cfg.domain, epoch: cfg.epoch });
-  const trap = createTrap({ cfg, world, handle: makeServices(world, adapt), telemetry, capture, eventSpool, adapt, firewall: new Firewall({ world, on: cfg.firewall }) });
+  const trap = createTrap({ cfg, world, handle: makeServices(world, adapt), telemetry, capture, eventSpool, honeytokens: new Honeytokens(secret), adapt, firewall: new Firewall({ world, on: cfg.firewall }) });
   const access = new Access(persist ? cfg.dataDir : null);
   const dash = createDashboard({ access, telemetry, capture, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
   const port = await listen(trap, cfg.port, cfg.host);
