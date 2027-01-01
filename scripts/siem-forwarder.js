@@ -18,7 +18,8 @@ async function once(){
  if(offset>data.length)offset=0;
  const rest=data.subarray(offset).toString('utf8'),lines=rest.split('\n');
  for(let i=0;i<lines.length-1;i++){
-  const line=lines[i];if(!line)continue;
+  const line=lines[i],lineBytes=Buffer.byteLength(line+'\\n');
+  if(!line){offset+=lineBytes;await writeFile(state,String(offset),{mode:0o600});continue;}
   const event=JSON.parse(line),payload=format==='cef'?toCef(event):toEcs(event);
   const response=await fetch(url,{method:'POST',headers:{'content-type':format==='cef'?'text/plain':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:format==='cef'?payload:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error('SIEM collector returned HTTP '+response.status);
