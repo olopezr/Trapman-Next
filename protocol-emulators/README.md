@@ -17,3 +17,6 @@ capabilities. It should remain on a dedicated deception segment when deployed.
 The service binds all interfaces *inside its container* so the Compose network can reach
 it. Do not publish the ports on a public interface without an upstream firewall and
 explicit threat-model review.
+
+
+All TCP listeners use fixed worker pools and bounded queues. SMTP, IMAP and MySQL do not authenticate; PostgreSQL does not accept SQL; Redis only answers PING/INFO; Modbus returns exception responses for every function, including writes. No service is a proxy or a real backend. Ports are published on host loopback by the Compose example and should only be exposed through an isolated sensor firewall.
