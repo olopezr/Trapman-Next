@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
+import { appendBoundedJsonl } from '../src/siem/wazuh-file.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const event = {
   id: 'evt-1',
@@ -47,4 +51,24 @@ test('Wazuh JSONL adapter outputs one JSON object per line', () => {
   const payload = buildPayload('wazuh-jsonl', [event, event]);
   assert.equal(payload.trim().split('\n').length, 2);
   assert.equal(JSON.parse(payload.trim().split('\n')[0]).source.ip, '192.0.2.1');
+});
+
+test('Wazuh JSONL file output rotates oldest complete records and keeps file bounded', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-wazuh-'));
+  const file = join(dir, 'trapman.json');
+  const cap = 1024 * 1024;
+  try {
+    const first = JSON.stringify({ id: 'first', padding: 'x'.repeat(500_000) }) + '\\n';
+    const second = JSON.stringify({ id: 'second', padding: 'y'.repeat(500_000) }) + '\\n';
+    const third = JSON.stringify({ id: 'third', padding: 'z'.repeat(100_000) }) + '\\n';
+    await appendBoundedJsonl(file, first + second, { maxBytes: cap });
+    await appendBoundedJsonl(file, third, { maxBytes: cap });
+    const output = await readFile(file, 'utf8');
+    assert.ok(Buffer.byteLength(output) <= cap);
+    const records = output.trim().split('\\n').map((line) => JSON.parse(line));
+    assert.deepEqual(records.map((record) => record.id), ['second', 'third']);
+    await assert.rejects(appendBoundedJsonl(file, 'x'.repeat(cap + 1), { maxBytes: cap }), /exceeds output capacity/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
