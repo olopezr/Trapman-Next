@@ -134,7 +134,7 @@ docker compose --profile federation up --build
 
 The default target is the Compose collector at
 http://federation-collector:9192/v1/batches. The collector persists replay identifiers under
-data/federation/replay.json (five-minute replay window) and correlation state under
+data/federation/replay.json (seven-minute replay retention, covering five-minute batch age plus future clock skew) and correlation state under
 data/federation/correlation.json. The federated event spool is written to data/federation/events/events.jsonl, with a default 30-day retention and 256 MiB byte cap. Configure TRAP_COLLECTOR_EVENT_RETENTION_DAYS and TRAP_COLLECTOR_EVENT_MAX_MB.
 
 For a remote collector, set TRAP_FEDERATION_URL to an HTTPS endpoint fronted by a separately
