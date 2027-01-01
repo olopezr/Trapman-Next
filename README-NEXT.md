@@ -1,81 +1,301 @@
 # Trapman Next
 
-Trapman Next is a defensive fork of [Trapman](https://github.com/colombo-77/Trapman),
-retaining its Apache-2.0 license and attribution. It preserves the upstream low-interaction
-HTTP maze while adding a security-focused roadmap and modular intelligence foundations.
+Trapman Next is a defensive, low-interaction deception fork of [Trapman](https://github.com/colombo-77/Trapman).
+It retains the upstream Apache-2.0 licence and attribution. It is designed for isolated security
+monitoring, defensive deception and repeatable tests of automated visitors. It is not a production
+SSH, mail, database or industrial-control server.
 
-## Current branch
+## What is included
 
-The `feat/security-hardening` branch contains:
+- Node.js 24 runtime and hardened Docker defaults: non-root, read-only root filesystem, dropped
+  Linux capabilities, no-new-privileges, bounded CPU/memory/PIDs/logs and an internal network.
+- Privacy-minimised trapman.event/v1 JSONL events, bounded queues, rolling byte-cap compaction,
+  configurable time retention and an operator dashboard with visitor and ATT&CK summaries.
+- Per-session visitor classification with evidence and confidence. ATT&CK identifiers are
+  heuristic hypotheses, not proof of compromise, attribution or actor identity.
+- Scoped synthetic honeytokens with CLI issue/inspect and request-time detection. Only the token
+  scope is retained in the normalized event; the raw honeytoken is not exported.
+- Rust low-interaction protocol decoys with a fixed worker pool and bounded connection queue:
+  SSH banner, SMTP, IMAP greeting/capability/logout, MySQL protocol-10 banner, Modbus/TCP
+  exception-only response, PostgreSQL startup error, Redis PING/INFO and DNS NXDOMAIN.
+- HMAC-signed sensor federation with a sender, per-sensor key support, durable replay state,
+  timestamp validation and HMAC-based cross-sensor correlation that does not persist source IPs.
+- SIEM/SOAR output adapters for ECS, CEF, Elasticsearch/OpenSearch bulk, Splunk HEC, Microsoft
+  Sentinel DCR, TheHive alerts, MISP events and Wazuh-compatible JSONL file output.
+- STIX 2.1 indicator export and TAXII 2.1 collection push.
+- A basic labelled-session replay/classification AI Lab, tests, Dependabot and CI/security workflows.
 
-- Node.js 24 LTS container baseline.
-- Non-root, read-only, capability-free container and bounded resources.
-- Docker internal network to deny container-originated external connectivity.
-- CI workflow and weekly Dependabot updates.
-- Per-session, bounded visitor classification with confidence and evidence.
-- Initial MITRE ATT&CK technique hypotheses with confidence and evidence fields.
-- Versioned privacy-minimized event envelope and bounded local JSONL spool, wired into the HTTP request path.
-- HMAC-signed federation batches and an opt-in HTTP collector (place behind an mTLS reverse proxy for remote sensors).
-- Scoped synthetic honeytokens, CLI issuance/inspection, and request-time detection of their reuse.
-- ECS/CEF formatters and an opt-in forwarder running in a separate container with dedicated outbound network access.
-- Per-session intelligence is attached to existing telemetry; privacy-minimized v1 events are also written to a bounded JSONL spool.
-- Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands, Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
+## Requirements and local development
 
-## Run
+- Node.js 24.x for the application, scripts and tests.
+- Rust stable for the protocol sidecar.
+- Docker Engine with Docker Compose v2 for container builds.
 
-Existing HTTP application:
-
-```bash
+~~~bash
+npm run check
 npm test
-npm start
-```
+cd protocol-emulators
+cargo test --locked
+cargo check --locked
+cd ..
+docker compose config --quiet
+~~~
 
-Issue and inspect synthetic honeytokens (uses the deployment secret in `data/secret`):
+Start the default HTTP honeypot and protocol decoys:
 
-```bash
+~~~bash
+docker compose up --build
+~~~
+
+The example publishes host ports on 127.0.0.1 only. To expose sensors, change the host bindings
+deliberately and enforce an upstream firewall/network segment. Do not expose the dashboard
+(9091) directly to the Internet. Use a VPN or SSH tunnel for remote operator access.
+
+## Protocol ports and safety model
+
+| Port | Decoy | Deliberately unsupported |
+|---:|---|---|
+| 2222/TCP | SSH identification banner | Key exchange, authentication, shell, SFTP, forwarding |
+| 2525/TCP | SMTP greeting, one EHLO/HELO and QUIT | AUTH, DATA, delivery, relay |
+| 1143/TCP | IMAP greeting, CAPABILITY and LOGOUT | LOGIN, AUTH, mailbox/message access |
+| 13306/TCP | MySQL protocol-10 greeting | Authentication, SQL, database |
+| 1502/TCP | Modbus/TCP exception response | Register reads/writes and device control |
+| 25432/TCP | PostgreSQL startup ErrorResponse | Authentication, SQL parser, database |
+| 26379/TCP | Redis PING/INFO | GET/SET, scripts, modules, replication |
+| 5353/UDP | DNS NXDOMAIN | Recursive resolution, zones, forwarding |
+
+The emulators do not execute commands, authenticate real accounts, relay mail, run queries, write
+industrial registers or proxy traffic. The TCP listeners use fixed worker pools and bounded
+queues; a scan cannot create an unbounded thread per socket. They bind all interfaces inside the
+container so the Compose network can reach them, while the example host bindings stay on loopback.
+Use only on a dedicated, isolated deception segment.
+
+## Events, retention and dashboard
+
+The default event spool is:
+
+- File: data/events-v1/events.jsonl
+- Retention: 30 days (TRAP_EVENT_RETENTION_DAYS, integer 1–3650)
+- Capacity: 64 MiB (TRAP_EVENT_MAX_MB, integer 1–4096)
+- Bounded in-memory queue: 4,096 records / 8 MiB
+- File mode: 0600; containing directory: 0700
+
+Old records are removed by age and oldest-first compaction when the byte cap is reached. If the
+queue is full or one record exceeds the configured capacity, the record is dropped and counted;
+monitor the dashboard event metrics. Configure a longer or shorter period based on your lawful
+basis and retention policy.
+
+The normalized event contains request metadata, source IP/user-agent, visitor classification,
+confidence, defensive activity, ATT&CK hypotheses and honeytoken scope. It deliberately excludes
+the raw request body. Full raw capture remains disabled unless TRAP_CAPTURE=1; captured traffic
+may contain personal data and secrets, so leave it off unless there is a documented need, access
+control and deletion policy.
+
+Set TRAP_SENSOR_ID to a stable identifier (1–80 letters, digits, dot, underscore or hyphen) for
+each sensor. The same value is attached to normalized events and used by federation.
+
+## Honeytokens and AI Lab
+
+Issue and inspect synthetic honeytokens using the deployment secret in data/secret:
+
+~~~bash
 npm run honeytoken -- issue gitlab
 npm run honeytoken -- inspect ht_gitlab_...
-```
+~~~
 
-Evaluate labelled JSONL sessions with the AI Lab:
+The token is synthetic and must never be reused as a real password or API credential.
 
-```bash
+Evaluate a labelled JSONL session corpus:
+
+~~~bash
 npm run ai-lab -- data/labelled-events.jsonl
-```
+~~~
 
 Replay a telemetry JSON array:
 
-```bash
+~~~bash
 node scripts/replay.js data/sample-events.json
-```
+~~~
 
-Rust protocol decoys (included in Compose):
+The AI Lab currently provides offline replay, simple visitor classification and summary metrics.
+It is not a full autonomous-agent orchestration platform, agent sandbox or red-team benchmark
+suite. Use a separate disposable test network and synthetic targets for agent experiments.
 
-```bash
-docker compose up --build
-```
+## Federation
 
-Optional federation collector (use a long random secret; put a separately managed mTLS reverse proxy in front for remote sensors):
+The federation Compose profile starts the HMAC collector and a sidecar that forwards local
+events in signed batches:
 
-```bash
+~~~bash
+export TRAP_SENSOR_ID='madrid-edge-01'
 export TRAP_FEDERATION_SECRET="$(openssl rand -hex 32)"
-docker compose --profile federation up --build federation-collector
-```
+docker compose --profile federation up --build
+~~~
 
-Optional SIEM forwarder (configure an HTTPS ingestion endpoint and token; only this separate service receives outbound network access):
+The default target is the Compose collector at
+http://federation-collector:9192/v1/batches. The collector persists replay identifiers under
+data/federation/replay.json (five-minute replay window) and correlation state under
+data/federation/correlation.json. The event archive is written to data/federation/events.jsonl.
 
-```bash
-export TRAP_SIEM_URL='https://siem.example/ingest'
-export TRAP_SIEM_TOKEN='replace-me'
-export TRAP_SIEM_FORMAT=ecs # or cef
+For a remote collector, set TRAP_FEDERATION_URL to an HTTPS endpoint fronted by a separately
+managed reverse proxy that enforces TLS and, preferably, mutual TLS. The collector itself is HTTP
+and does not terminate TLS. The sender receives outbound access only through the opt-in
+federation-egress network. Do not publish port 9192 publicly.
+
+For independent sensor keys, configure the collector with TRAP_FEDERATION_KEYS_JSON, for example
+{"madrid-edge-01":"<key-A>","santander-edge-02":"<key-B>"}. Each sender receives its own
+TRAP_FEDERATION_SECRET and matching TRAP_SENSOR_ID. Set
+TRAP_FEDERATION_CORRELATION_SECRET on the collector to a separate, stable secret shared by
+that collector’s correlation domain. The collector fails closed if persistent replay or
+correlation state exists but cannot be parsed; repair/restore that state before restarting.
+
+Correlation stores keyed HMAC fingerprints of source IP addresses, not the raw addresses. A
+correlation ID is pseudonymous data, not anonymous data; protect the correlation file and define
+retention/access controls accordingly.
+
+## SIEM and SOAR outputs
+
+The optional siem profile sends sanitized normalized events from a separate container. Set the
+full ingestion URL and format-specific credentials. Public endpoints must use HTTPS; HTTP is
+allowed only on loopback.
+
+~~~bash
+export TRAP_SIEM_URL='https://collector.example/ingest'
+export TRAP_SIEM_FORMAT='ecs'
+export TRAP_SIEM_TOKEN='replace-with-a-real-token'
 docker compose --profile siem up --build siem-forwarder
-```
+~~~
 
-Defaults bind the decoy ports to all interfaces. Run them only in a dedicated isolated
-network namespace or container. Configure `DECOY_BIND` to a specific isolated interface
-and `DECOY_PORTS` to select ports. The Rust service never executes commands, authenticates
-real users, relays mail, runs database queries, or proxies traffic.
+Supported TRAP_SIEM_FORMAT values:
 
-## Important limitations
+| Format | Destination URL / behavior | Authentication |
+|---|---|---|
+| ecs | Generic HTTP endpoint; one ECS event per request | Bearer token optional |
+| cef | Generic HTTP endpoint; one CEF event per request | Bearer token optional |
+| elastic-bulk | Elasticsearch/OpenSearch /_bulk endpoint | ApiKey header; set TRAP_ELASTIC_INDEX if needed |
+| splunk-hec | Splunk HEC /services/collector/event endpoint | Splunk authorization token |
+| sentinel-dcr | Full Azure Monitor Logs Ingestion DCR stream URL | Azure OAuth or bearer token |
+| thehive-alert | TheHive alert-create API endpoint | Bearer API key |
+| misp-event | MISP /events/add API endpoint | MISP API key in Authorization |
+| wazuh-jsonl | Local JSONL file in the wazuh-output volume | No network credential |
 
-The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. The forwarder sends ECS/CEF over HTTPS to a configured generic ingestion endpoint; native vendor-specific Wazuh/Elastic/Sentinel connectors are not included. It runs separately on an opt-in egress network. The federation HTTP collector verifies timestamped, replay-protected HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
+Elasticsearch/OpenSearch example:
+
+~~~bash
+export TRAP_SIEM_FORMAT='elastic-bulk'
+export TRAP_SIEM_URL='https://elasticsearch.example:9200/_bulk'
+export TRAP_SIEM_TOKEN='<base64-encoded-api-key>'
+export TRAP_ELASTIC_INDEX='trapman-events'
+~~~
+
+Splunk HEC example:
+
+~~~bash
+export TRAP_SIEM_FORMAT='splunk-hec'
+export TRAP_SIEM_URL='https://splunk.example:8088/services/collector/event'
+export TRAP_SIEM_TOKEN='<hec-token>'
+~~~
+
+Microsoft Sentinel DCR uses a DCE ingestion endpoint, immutable DCR ID and stream name in the URL.
+The sentinel-dcr output sends an array of ECS-shaped JSON records; configure the DCR stream
+schema to match those fields. For unattended operation, supply OAuth client credentials so the
+forwarder refreshes access tokens automatically:
+
+~~~bash
+export TRAP_SIEM_FORMAT='sentinel-dcr'
+export TRAP_SIEM_URL='https://<dce>.ingest.monitor.azure.com/dataCollectionRules/<immutable-id>/streams/<stream>?api-version=2023-01-01'
+export TRAP_AZURE_TENANT_ID='<tenant-id>'
+export TRAP_AZURE_CLIENT_ID='<application-id>'
+export TRAP_AZURE_CLIENT_SECRET='<client-secret>'
+~~~
+
+A supplied TRAP_SIEM_TOKEN may be used instead, but the operator is responsible for replacing
+it before expiry. The OAuth application needs the appropriate data-collection rule permissions.
+
+For TheHive and MISP, set TRAP_SIEM_URL to the exact API endpoint path for your deployment.
+MISP attributes are deliberately created with to_ids=false: a honeypot observation alone is
+not proof that an address is malicious. Review and promote indicators in your threat-intelligence
+process rather than automatically treating them as blocklists.
+
+Wazuh file output:
+
+~~~bash
+docker compose --profile wazuh up --build wazuh-jsonl-forwarder
+docker volume ls --filter name=wazuh-output
+docker volume inspect <compose-project>_wazuh-output
+~~~
+
+Mount the named volume read-only into the Wazuh agent at /var/log/trapman, then add a JSON
+localfile entry to the agent configuration:
+
+~~~xml
+<localfile>
+  <location>/var/log/trapman/trapman.json</location>
+  <log_format>json</log_format>
+</localfile>
+~~~
+
+The Wazuh profile creates a JSONL file source; it does not install or configure a Wazuh agent.
+The agent must have a decoder/rule appropriate to the fields you want to alert on.
+
+The forwarders use bounded batches, durable cursors and at-least-once delivery. If a collector
+accepts a request but the connection fails before the response reaches the forwarder, duplicate
+delivery is possible. Use event IDs for downstream de-duplication where supported.
+
+## STIX 2.1 and TAXII 2.1
+
+Export STIX 2.1 indicators from the event JSONL:
+
+~~~bash
+npm run stix-export -- data/events-v1/events.jsonl data/trapman-stix.json
+~~~
+
+By default, the exporter includes only public IP addresses and excludes private, loopback,
+carrier-grade NAT, link-local, multicast, documentation and selected special-use ranges.
+Indicators are labelled suspicious-activity with modest confidence and a description that
+explicitly disclaims attribution. They are observations for analyst review, not verified
+malicious infrastructure.
+
+Push a STIX envelope to a TAXII 2.1 collection:
+
+~~~bash
+export TRAP_TAXII_COLLECTION_URL='https://taxii.example/api1/collections/<collection-id>/objects/'
+export TRAP_TAXII_TOKEN='<collection-writer-token>'
+export TRAP_TAXII_AUTH_SCHEME='Bearer' # set to Basic or none if your TAXII server requires it
+npm run taxii-push -- data/events-v1/events.jsonl
+~~~
+
+The client posts the TAXII 2.1 envelope, then polls the returned status resource while it is
+pending and reports per-object failures. HTTPS is required except for loopback development
+servers. The authentication scheme is deployment-specific.
+
+## Security and operating limits
+
+- Keep the dashboard and collector private; use VPN/SSH tunnels or a separately managed reverse
+  proxy with strong authentication for operator access.
+- Keep the honeypot on a dedicated VM/network segment. Apply upstream egress-deny rules even
+  though the default container network is internal.
+- Store secrets outside source control. Rotate the federation, honeytoken and SIEM credentials.
+  Use Docker secrets or an external secret manager in production rather than plain environment
+  variables where possible.
+- Treat IP addresses, user agents, correlation IDs and any optional raw captures as potentially
+  personal data under applicable law. Define lawful basis, retention, access and deletion before
+  collecting or exporting them.
+- Build and vulnerability workflows are a continuous check, not a penetration test or security
+  certification. Review image/dependency findings and run the deployment on the target host
+  before enabling public listeners.
+
+## Known limitations
+
+- These protocol decoys are deliberately narrow. There is no full protocol interoperability,
+  SSH/SFTP session, actual SQL, mail relay, SNMP, MongoDB, OPC UA or industrial device simulation.
+- The ATT&CK mapper is heuristic and only covers a starter set of techniques; it may over- or
+  under-classify behavior. It never attributes an actor.
+- The AI Lab is an offline replay/classification starter, not a full agent orchestration suite.
+- Federation uses HMAC plus durable replay state; TLS/mTLS is provided by an external reverse
+  proxy, not by the Node collector. A remote fleet requires secure key distribution and rotation.
+- The SIEM outputs use destination-specific payload formats but still need endpoint/version/schema
+  configuration and integration tests against the operator’s actual tenant.
+- Wazuh integration is a JSONL file source. It does not install agent decoders or alerting rules.
+- Fuzzing at scale, external penetration testing, formal threat modelling, and production
+  acceptance testing remain deployment-level tasks.
