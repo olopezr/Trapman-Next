@@ -13,11 +13,12 @@ The `feat/security-hardening` branch contains:
 - Docker internal network to deny container-originated external connectivity.
 - CI workflow and weekly Dependabot updates.
 - Per-session, bounded visitor classification with confidence and evidence.
-- Initial MITRE ATT&CK technique hypotheses.
+- Initial MITRE ATT&CK technique hypotheses with confidence and evidence fields.
 - Versioned privacy-minimized event envelope and bounded local spool primitive.
-- HMAC-signed federation batch primitive.
+- HMAC-signed federation batches and an opt-in HTTP collector (place behind an mTLS reverse proxy for remote sensors).
 - Scoped synthetic honeytoken primitive.
 - ECS/CEF formatters that do not transmit data.
+- Per-session intelligence is attached to existing telemetry; privacy-minimized v1 events are also written to a bounded JSONL spool.
 - Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
 
 ## Run
@@ -35,11 +36,17 @@ Replay a telemetry JSON array:
 node scripts/replay.js data/sample-events.json
 ```
 
-Rust protocol decoys:
+Rust protocol decoys (included in Compose):
 
 ```bash
-cd protocol-emulators
-cargo run --release
+docker compose up --build
+```
+
+Optional federation collector (use a long random secret; put a separately managed mTLS reverse proxy in front for remote sensors):
+
+```bash
+export TRAP_FEDERATION_SECRET="$(openssl rand -hex 32)"
+docker compose --profile federation up --build federation-collector
 ```
 
 Defaults bind the decoy ports to all interfaces. Run them only in a dedicated isolated
@@ -49,8 +56,4 @@ real users, relays mail, runs database queries, or proxies traffic.
 
 ## Important limitations
 
-The protocol sidecar currently implements only SSH identification, a restricted SMTP
-greeting/command response, and a tiny Redis RESP-like PING/INFO decoy. It does not yet
-implement DNS or PostgreSQL wire-protocol emulation. SIEM modules format events but do not
-send them. Federation signs batches but does not implement a network collector or mTLS.
-These are explicit follow-up tasks, not hidden claims of completeness.
+The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. SIEM modules format events but do not transmit them; use an external collector with explicit egress policy. The federation HTTP collector verifies HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
