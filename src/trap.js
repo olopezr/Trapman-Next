@@ -245,7 +245,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
     const history = intelHistory.get(sid) || [];
-    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques });
+    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '' });
     if (history.length > 40) history.shift();
     intelHistory.delete(sid); intelHistory.set(sid, history);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
