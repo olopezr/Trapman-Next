@@ -25,7 +25,8 @@ for (const event of rows) {
 }
 const report = [...sessions].map(([sid, events]) => {
   const expected = events.find((event) => typeof event.expected === 'string' && event.expected)?.expected ?? null;
-  return { sid, expected, result: classifyVisitor(events) };
+  const result = classifyVisitor(events);
+  return { sid, expected, result };
 });
-const metrics = evaluateLabels(report.map((row) => ({ expected: row.expected, predicted: row.result.kind })));
-process.stdout.write(JSON.stringify({ schema: 'trapman.ai-lab/v2', metrics, report }, null, 2) + '\n');
+const metrics = evaluateLabels(report.map((row) => ({ expected: row.expected, predicted: row.result.kind, confidence: row.result.confidence })));
+process.stdout.write(JSON.stringify({ schema: 'trapman.ai-lab/v3', metrics, report }, null, 2) + '\n');
