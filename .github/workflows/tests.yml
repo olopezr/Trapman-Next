@@ -25,3 +25,14 @@ jobs:
       - run: npm run suspect -- 6000 0123456789abcdef0123456789abcdef
         env:
           TRAP_COMPACT: '1'
+
+  rust-decoys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Check protocol decoys
+        working-directory: protocol-emulators
+        run: cargo check --locked
