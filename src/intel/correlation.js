@@ -5,7 +5,7 @@ import { isIP } from 'node:net';
 
 export class SensorCorrelator {
   constructor({ secret, file = null, ttlMs = 30 * 86400_000, maxKeys = 50_000, now = Date.now } = {}) {
-    if (!secret) throw new Error('correlation secret is required');
+    if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32) throw new Error('correlation secret must contain at least 32 bytes');
     this.secret = String(secret);
     this.file = file;
     this.ttlMs = ttlMs;
@@ -19,6 +19,7 @@ export class SensorCorrelator {
     const correlator = new SensorCorrelator(options);
     if (correlator.file) {
       await mkdir(dirname(correlator.file), { recursive: true, mode: 0o700 });
+      await chmod(dirname(correlator.file), 0o700);
       try {
         const saved = JSON.parse(await readFile(correlator.file, 'utf8'));
         if (!saved || saved.version !== 1 || !Array.isArray(saved.entries) || saved.entries.some((pair) => !Array.isArray(pair) || typeof pair[0] !== 'string' || !pair[1] || !Number.isFinite(pair[1].last_seen) || !Array.isArray(pair[1].sensors))) throw new Error('invalid correlation-state schema');
