@@ -28,7 +28,7 @@ fn reply(mut s: TcpStream, port: u16) {
             if let Ok(n)=s.read(&mut buf) {
                 let text=String::from_utf8_lossy(&buf[..n]).to_ascii_uppercase();
                 if text.contains("PING") { let _=s.write_all(b"+PONG\r\n"); }
-                else if text.contains("INFO") { let _=s.write_all(b"$35\r\n# Server\r\ntrapman_decoy:1\r\n"); }
+                else if text.contains("INFO") { let _=s.write_all(b"$27\r\n# Server\r\ntrapman_decoy:1\r\n"); }
                 else { let _=s.write_all(b"-ERR command disabled on decoy\r\n"); }
             }
         },
