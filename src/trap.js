@@ -9,6 +9,7 @@ import { blockPage } from './firewall.js';
 import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
+import { classifyVisitor } from './intel/classifier.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -55,6 +56,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   const censor = makeCensor(world), cookie = makeCookie(world);
   let connections = 0;
   const buckets = new Map(), busy = new Map();
+  const intelHistory = new Map();
   let active = 0;
 
   // Those that were only counted: one line for all of them, once a minute at most.
@@ -238,6 +240,12 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
       ...(host ? {} : { name: String(req.headers.host || '').slice(0, 80) }),
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
+    const history = intelHistory.get(sid) || [];
+    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques });
+    if (history.length > 40) history.shift();
+    intelHistory.delete(sid); intelHistory.set(sid, history);
+    while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
+    ev.intel = classifyVisitor(history);
     telemetry.record(ev);
     adapt.observe(ev);
     if (capture?.dir && free) {
