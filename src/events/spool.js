@@ -37,6 +37,7 @@ export class EventSpool {
 
   async load() {
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    await chmod(this.dir, 0o700);
     try {
       await chmod(this.file, 0o600);
       await endLine(this.file);
@@ -134,9 +135,11 @@ export class EventSpool {
       kept.push({ line, event, bytes });
       total += bytes;
     }
-    while (total > maxBytes && kept.length) total -= kept.shift().bytes;
+    let firstKept = 0;
+    while (total > maxBytes && firstKept < kept.length) total -= kept[firstKept++].bytes;
+    const retained = kept.slice(firstKept);
 
-    const output = kept.map((item) => item.line).join('\n') + (kept.length ? '\n' : '');
+    const output = retained.map((item) => item.line).join('\n') + (retained.length ? '\n' : '');
     if (output !== source) {
       const temp = join(this.dir, '.events-' + randomUUID() + '.tmp');
       try {
@@ -154,7 +157,7 @@ export class EventSpool {
     this.bytes = Buffer.byteLength(output);
     this.retainedEvents = 0;
     this.resetIntelligence();
-    for (const item of kept) this.remember(item.event);
+    for (const item of retained) this.remember(item.event);
     this.lastPrunedAt = this.now();
     this.error = null;
   }
