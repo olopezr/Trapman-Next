@@ -115,6 +115,7 @@ export class EventSpool {
   }
 
   async pruneFile(maxBytes = this.maxBytes) {
+    if (this.lastPrunedAt !== null && this.bytes <= maxBytes && this.now() - this.lastPrunedAt < this.pruneEveryMs) return;
     let source;
     try { source = await readFile(this.file, 'utf8'); }
     catch (error) {
