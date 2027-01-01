@@ -8,7 +8,7 @@ export function eventEnvelope(input, now=Date.now()) {
     sensor_id:STR(input.sensor_id||process.env.TRAP_SENSOR_ID||'local',80),
     session_id:STR(input.sid,128), source:{ip:STR(input.ip,64),user_agent:STR(input.ua,256)},
     request:{method:STR(input.method,16).toUpperCase(),host:STR(input.host,253),path:STR(input.path,2048),status:Number.isInteger(status)?status:0},
-    activity:{authenticated_decoy:!!input.auth,blocked:!!input.blocked,techniques:Array.isArray(input.techniques)?input.techniques.slice(0,32):[]},
+    activity:{authenticated_decoy:!!input.auth,blocked:!!input.blocked,honeytoken_scope:STR(input.honeytoken_scope,32),techniques:Array.isArray(input.techniques)?input.techniques.slice(0,32):[]},
     privacy:{raw_payload_included:false}
   });
 }
