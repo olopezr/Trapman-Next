@@ -18,7 +18,7 @@ The `feat/security-hardening` branch contains:
 - HMAC-signed federation batch primitive.
 - Scoped synthetic honeytoken primitive.
 - ECS/CEF formatters that do not transmit data.
-- Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands and Redis PING/INFO-only behavior.
+- Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
 
 ## Run
 
