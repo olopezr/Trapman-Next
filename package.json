@@ -12,6 +12,7 @@
     "test": "node --test test/*.test.js",
     "sim": "node scripts/sim.js",
     "suspect": "node scripts/suspect.js",
+    "honeytoken": "node scripts/honeytoken.js",
     "check": "node --check src/main.js && node --test test/*.test.js"
   }
 }
