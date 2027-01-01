@@ -6,7 +6,7 @@ import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transpo
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
 const endpoint = process.env.TRAP_SIEM_URL;
-const token = process.env.TRAP_SIEM_TOKEN || '';
+const token = process.env.TRAP_SIEM_TOKEN || '';\nconst azureTenant = process.env.TRAP_AZURE_TENANT_ID || '';\nconst azureClient = process.env.TRAP_AZURE_CLIENT_ID || '';\nconst azureSecret = process.env.TRAP_AZURE_CLIENT_SECRET || '';\nconst hasAzureCredentials = !!(azureTenant && azureClient && azureSecret);\nconst hasPartialAzureCredentials = !!(azureTenant || azureClient || azureSecret) && !hasAzureCredentials;
 const format = process.env.TRAP_SIEM_FORMAT || 'ecs';
 const wazuhFile = process.env.TRAP_WAZUH_FILE || '/output/trapman.json';
 const interval = Number(process.env.TRAP_SIEM_INTERVAL_MS || 5000);
@@ -16,7 +16,7 @@ const index = process.env.TRAP_ELASTIC_INDEX || 'trapman-events';
 if (!SIEM_FORMATS.includes(format)) { console.error('TRAP_SIEM_FORMAT must be one of ' + SIEM_FORMATS.join(', ')); process.exit(2); }
 if (format !== 'wazuh-jsonl' && !endpoint) { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_SIEM_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
-if (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event', 'sentinel-dcr'].includes(format) && !token) {
+if (hasPartialAzureCredentials) { console.error('All TRAP_AZURE_TENANT_ID, TRAP_AZURE_CLIENT_ID and TRAP_AZURE_CLIENT_SECRET values are required together'); process.exit(2); }\nif (format === 'sentinel-dcr' && !token && !hasAzureCredentials) { console.error('Sentinel DCR needs TRAP_SIEM_TOKEN or Azure client credentials'); process.exit(2); }\nif (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event'].includes(format) && !token) {
   console.error('TRAP_SIEM_TOKEN is required for ' + format); process.exit(2);
 }
 const url = endpoint ? new URL(endpoint) : null;
@@ -36,7 +36,7 @@ async function saveCursor(cursor) {
   }
 }
 
-async function send(events, nextOffset, cursor) {
+let cachedAzureToken = null, cachedAzureExpiry = 0;\nasync function sentinelToken() {\n  if (token) return token;\n  if (cachedAzureToken && Date.now() < cachedAzureExpiry - 60_000) return cachedAzureToken;\n  const form = new URLSearchParams({ grant_type: 'client_credentials', client_id: azureClient, client_secret: azureSecret, scope: 'https://monitor.azure.com/.default' });\n  const response = await fetch('https://login.microsoftonline.com/' + encodeURIComponent(azureTenant) + '/oauth2/v2.0/token', {\n    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form, signal: AbortSignal.timeout(15_000)\n  });\n  const body = await response.text();\n  if (!response.ok) throw new Error('Azure token endpoint returned HTTP ' + response.status + ': ' + body.slice(0, 300));\n  const result = JSON.parse(body);\n  if (!result.access_token || !Number.isFinite(Number(result.expires_in))) throw new Error('Azure token response is missing access_token or expires_in');\n  cachedAzureToken = result.access_token;\n  cachedAzureExpiry = Date.now() + Number(result.expires_in) * 1000;\n  return cachedAzureToken;\n}\n\nasync function send(events, nextOffset, cursor) {
   const payload = buildPayload(format, events, {
     index,
     source: process.env.TRAP_SPLUNK_SOURCE || 'trapman-next',
