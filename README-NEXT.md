@@ -235,7 +235,7 @@ localfile entry to the agent configuration:
 </localfile>
 ~~~
 
-The Wazuh profile creates a JSONL file source; it does not install or configure a Wazuh agent.
+Wazuh JSONL output is bounded by TRAP_WAZUH_MAX_MB (default 64 MiB) and retains the newest complete records. The Wazuh profile creates a JSONL file source; it does not install or configure a Wazuh agent.
 The agent must have a decoder/rule appropriate to the fields you want to alert on.
 
 The forwarders use bounded batches, durable cursors and at-least-once delivery. If a collector
