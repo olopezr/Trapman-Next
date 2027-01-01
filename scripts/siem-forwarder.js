@@ -72,7 +72,7 @@ async function send(events, nextOffset, cursor) {
   } else {
     const response = await fetch(url, {
       method: 'POST',
-      headers: endpointHeaders(format, token),
+      headers: endpointHeaders(format, format === 'sentinel-dcr' ? await sentinelToken() : token),
       body: payload,
       signal: AbortSignal.timeout(15_000)
     });
