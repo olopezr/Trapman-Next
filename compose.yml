@@ -67,9 +67,36 @@ services:
     pids_limit: 32
     networks: [trapman-isolated]
 
+  siem-forwarder:
+    profiles: [siem]
+    build:
+      context: ./siem-forwarder
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TRAP_SIEM_URL: ${TRAP_SIEM_URL:-}
+      TRAP_SIEM_TOKEN: ${TRAP_SIEM_TOKEN:-}
+      TRAP_SIEM_FORMAT: ${TRAP_SIEM_FORMAT:-ecs}
+      TRAP_SIEM_SOURCE: /data/events-v1/events.jsonl
+      TRAP_SIEM_STATE: /state/cursor
+    volumes:
+      - trap-data:/data:ro
+      - siem-state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    networks: [siem-egress]
+
 networks:
   trapman-isolated:
     internal: true
+  siem-egress:
 
 volumes:
   trap-data:
+  siem-state:
