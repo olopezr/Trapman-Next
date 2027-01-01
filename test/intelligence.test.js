@@ -10,3 +10,10 @@ test('ATT&CK mapping identifies common discovery and exposure probes',()=>{
  const ids=mapTechniques({method:'GET',path:'/actuator/env/.git',ua:'curl/8.0'}).map(x=>x.id);
  assert.ok(ids.includes('T1190'));assert.ok(ids.includes('T1595'));
 });
+
+test('validated synthetic honeytoken reuse maps to Valid Accounts', () => {
+ const [technique] = mapTechniques({method:'POST',path:'/login',honeytoken_scope:'gitlab'});
+ assert.equal(technique.id,'T1078');
+ assert.equal(technique.name,'Valid Accounts');
+ assert.equal(technique.confidence,0.92);
+});
