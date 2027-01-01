@@ -539,14 +539,14 @@ words. Everything is invented: no real companies, people or keys. And only ever 
 Build a privacy-minimized, deterministic-by-event-time view of sessions from the structured event spool:
 
 ```bash
-npm run timeline -- data/events.jsonl [timeline.json]
+npm run timeline -- data/events-v1/events.jsonl [timeline.json]
 ```
 
 The exporter groups records by sensor and session, orders requests by their event timestamps, and summarizes
 ATT&CK technique IDs, response statuses and visitor classifications. It preserves event IDs and request
 metadata for analyst pivots, rejects malformed envelopes, and applies explicit event/session limits. It does
 not merge different sessions into an actor identity: shared IPs, cookies or tokens are not proof of a common
-operator. Treat the output as an investigation aid, not attribution or proof of compromise.
+operator. The authenticated dashboard also provides a manually loaded snapshot of the 2,000 most recent records, grouped by sensor and session, showing up to 50 most recently active sessions. Treat the output as an investigation aid, not attribution or proof of compromise.
 
 ## Testing
 
