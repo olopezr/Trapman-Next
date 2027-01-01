@@ -31,7 +31,8 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   adapt.write = (line) => telemetry.append(`${JSON.stringify(line)}\n`);
   const capture = new Capture({ dir: persist && cfg.capture ? join(cfg.dataDir, 'capture') : null, maxBytes: cfg.maxCaptureBytes });
   const eventSpool = persist ? new EventSpool({ dir: join(cfg.dataDir, 'events-v1'), maxBytes: cfg.eventMaxBytes, retentionDays: cfg.eventRetentionDays }) : null;
-  await eventSpool?.load();\n  eventSpool?.start();
+  await eventSpool?.load();
+  eventSpool?.start();
   await capture.load({ version: VERSION, node: process.version, domain: cfg.domain, epoch: cfg.epoch });
   const trap = createTrap({ cfg, world, handle: makeServices(world, adapt), telemetry, capture, eventSpool, honeytokens: new Honeytokens(secret), adapt, firewall: new Firewall({ world, on: cfg.firewall }) });
   const access = new Access(persist ? cfg.dataDir : null);
