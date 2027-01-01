@@ -25,7 +25,7 @@ export class ReplayStore {
         }
         await chmod(store.file, 0o600);
       } catch (error) {
-        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+        if (error.code !== 'ENOENT') throw new Error('federation replay state is unreadable; refusing startup', { cause: error });
       }
     }
     store.expire();
