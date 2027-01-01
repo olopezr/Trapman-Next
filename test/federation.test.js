@@ -10,6 +10,11 @@ import { signBatch } from '../src/federation/sign.js';
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const close = (server) => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 
+test('collector rejects weak keys before starting', () => {
+  assert.throws(() => createCollector({ secret: 'too-short' }), /32-byte/);
+  assert.throws(() => signBatch([{ id: 'weak' }], 'too-short'), /32 bytes/);
+});
+
 test('collector accepts signed batches and rejects tampering and replay', async () => {
   const received = [];
   const server = createCollector({ secret: 'test-federation-key-0123456789abcdef', onBatch: (events) => received.push(...events) });
