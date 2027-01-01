@@ -89,6 +89,27 @@ function renderIntel(events) {
   $('event-status').textContent = 'Retention: ' + (data.retentionDays || 0) + ' days; capacity: ' + ((data.maxBytes || 0) / 1048576).toFixed(0) + ' MB.' + last + (data.error ? ' Error: ' + data.error : '');
 }
 
+function renderInvestigationTimeline(data) {
+  const box = $('investigations');
+  if (!data) {
+    box.replaceChildren(el('p', { className: 'muted', textContent: 'No persistent event spool is available yet.' }));
+    $('investigation-status').textContent = 'Investigation data is unavailable.';
+    return;
+  }
+  const summary = data.summary || {};
+  $('investigation-status').textContent = `${summary.accepted_events || 0} events across ${summary.sessions || 0} sessions; ${summary.rejected_events || 0} invalid envelopes, ${summary.malformed_json_lines || 0} malformed JSON lines, ${summary.truncated_events || 0} omitted by bounds. Showing up to 50 most recently active sessions.`;
+  const sessions = (data.sessions || []).map((session) => {
+    const heading = el('h3', { textContent: `${session.sensor_id} · ${session.session_id}` });
+    const range = el('p', { className: 'muted', textContent: `${session.event_count} events · ${new Date(session.first_seen).toLocaleString('en-GB')} — ${new Date(session.last_seen).toLocaleString('en-GB')}` });
+    const events = el('ol', {}, ...session.events.map((event) => {
+      const techniques = event.techniques.length ? ` · ${event.techniques.join(', ')}` : '';
+      return el('li', {}, el('code', { textContent: `${new Date(event.occurred_at).toLocaleTimeString('en-GB')} ${event.method} ${event.status} ${event.host}${event.path}${techniques}` }));
+    }));
+    return el('section', { className: 'investigation-session' }, heading, range, events);
+  });
+  box.replaceChildren(...(sessions.length ? sessions : [el('p', { className: 'muted', textContent: 'No valid session events in this snapshot.' })]));
+}
+
 function renderNetworks(data) {
   $('nodata').hidden = data.originData;
   $('networks').replaceChildren(...data.networks.map((n) => el('tr', {},
@@ -163,7 +184,18 @@ function renderDetail(d) {
   box.dataset.key = key;
   box.scrollTop = top;
   box.setAttribute('aria-labelledby', `t${tab}`);
-  for (const i of [0, 1, 2]) { $(`t${i}`).ariaSelected = String(i === tab); $(`t${i}`).tabIndex = i === tab ? 0 : -1; }
+  $('load-investigations').onclick = async () => {
+  const button = $('load-investigations');
+  button.disabled = true;
+  $('investigation-status').textContent = 'Loading recent event snapshot…';
+  try {
+    renderInvestigationTimeline(await get('/api/investigations?limit=2000'));
+  } catch (error) {
+    $('investigation-status').textContent = `Could not load investigation timeline: ${error.message}`;
+  } finally { button.disabled = false; }
+};
+
+for (const i of [0, 1, 2]) { $(`t${i}`).ariaSelected = String(i === tab); $(`t${i}`).tabIndex = i === tab ? 0 : -1; }
 }
 function clearDetail(text) {
   $('who').textContent = 'Session';

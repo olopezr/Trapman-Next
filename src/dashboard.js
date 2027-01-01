@@ -1,5 +1,7 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { buildInvestigationTimeline } from './intel/timeline.js';
 
 const icon = readFileSync(new URL('./favicon.svg', import.meta.url));
 const html = readFileSync(new URL('./dashboard.html', import.meta.url));
@@ -55,6 +57,27 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
     if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, events: eventSpool?.stats() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/investigations') {
+      if (!eventSpool?.file) return json(null);
+      const requested = Number(url.searchParams.get('limit') || 2000);
+      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(5000, Math.floor(requested))) : 2000;
+      readFile(eventSpool.file, 'utf8').then((raw) => {
+        const lines = raw.split('\n').filter(Boolean).slice(-limit);
+        const events = [];
+        let malformed = 0;
+        for (const line of lines) {
+          try { events.push(JSON.parse(line)); } catch { malformed++; }
+        }
+        const timeline = buildInvestigationTimeline(events, { maxEvents: limit, maxSessions: 5000 });
+        timeline.summary.malformed_json_lines = malformed;
+        timeline.sessions = timeline.sessions.sort((a, b) => a.last_seen.localeCompare(b.last_seen)).slice(-50).reverse();
+        send(200, 'application/json', JSON.stringify(timeline));
+      }).catch((error) => {
+        if (error.code === 'ENOENT') return json(null);
+        failed(res, error);
+      });
+      return undefined;
+    }
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }
