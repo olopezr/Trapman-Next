@@ -4,9 +4,13 @@ import { ReplayStore } from './replay-store.js';
 
 export function createCollector({ secret = null, keys = null, onBatch = () => {}, replayStore = new ReplayStore(), maxBytes = 1024 * 1024, maxEvents = 1000, now = Date.now } = {}) {
   const sensorKeys = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : null;
-  if ((!secret || typeof secret !== 'string') && (!sensorKeys || !Object.keys(sensorKeys).length)) {
-    throw new Error('collector secret or per-sensor key map is required');
+  if ((!secret || typeof secret !== 'string' || Buffer.byteLength(secret) < 32) && (!sensorKeys || !Object.keys(sensorKeys).length)) {
+    throw new Error('collector secret or per-sensor key map with at least 32-byte secrets is required');
   }
+  if (sensorKeys && Object.entries(sensorKeys).some(([id, value]) => !/^[a-zA-Z0-9._-]{1,80}$/.test(id) || typeof value !== 'string' || Buffer.byteLength(value) < 32)) {
+    throw new Error('every federation sensor key must have a valid ID and at least 32 bytes');
+  }
+  if (secret !== null && secret !== undefined && (typeof secret !== 'string' || Buffer.byteLength(secret) < 32)) throw new Error('collector HMAC secret must contain at least 32 bytes');
   const server = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/batches') { res.writeHead(404).end(); return; }
     let size = 0, parts = [], rejected = false;
