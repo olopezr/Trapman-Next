@@ -8,6 +8,6 @@ test('event envelope is versioned and excludes raw payload',()=>{
  assert.equal(Object.hasOwn(e,'body'),false);
 });
 test('federation batch signature detects tampering',()=>{
- const b=signBatch([{id:'e1'}],'test-secret');assert.equal(verifyBatch(b,'test-secret'),true);
- assert.equal(verifyBatch({...b,body:b.body+'x'},'test-secret'),false);
+ const b=signBatch([{id:'e1'}],'test-federation-key-0123456789abcdef');assert.equal(verifyBatch(b,'test-federation-key-0123456789abcdef'),true);
+ assert.equal(verifyBatch({...b,body:b.body+'x'},'test-federation-key-0123456789abcdef'),false);
 });
