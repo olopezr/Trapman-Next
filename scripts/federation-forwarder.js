@@ -22,6 +22,7 @@ if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '::1', 'federation-
   process.exit(2);
 }
 await mkdir(dirname(state), { recursive: true, mode: 0o700 });
+await chmod(dirname(state), 0o700);
 
 async function saveCursor(cursor) {
   const temp = state + '.' + randomUUID() + '.tmp';
