@@ -320,3 +320,7 @@ servers. The authentication scheme is deployment-specific.
   acceptance testing remain deployment-level tasks.
 
 Classifier cadence analysis uses valid event timestamps sorted by event time rather than ingestion order, so delayed or reordered telemetry does not manufacture an automation burst. Malformed session rows are ignored by the classifier, and missing or invalid timestamps do not contribute cadence evidence. This improves resilience but does not make cadence a reliable identity signal; operators should retain the heuristic caveat and evaluate against representative labelled data.
+
+### Explainable session-sequence findings
+
+Each session classification now includes a separate `behavior` object with a bounded 0–100 heuristic score, structured findings, evidence counts and plain-language explanations. The initial rules identify repeated authentication-path requests, distinct administrative/diagnostic path enumeration, multiple sensitive-resource path probes and rapid path sweeps. They use normalized request paths and valid timestamps only; they do not inspect request bodies or infer successful authentication, valid credentials, compromise or actor identity. Thresholds are deliberately conservative and should be tuned against a representative labelled corpus before operational alerting. Findings are supplementary evidence and do not change the legacy visitor `kind` or confidence thresholds.
