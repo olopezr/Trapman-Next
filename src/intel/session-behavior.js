@@ -1,6 +1,6 @@
 // Conservative, explainable sequence heuristics over normalized request metadata only.
-const AUTH_PATH = /(?:^|\\/)(?:login|log-in|signin|sign-in|auth|oauth|token|session)(?:\\/|$)/i;
-const DISCOVERY_PATH = /(?:^|\\/)(?:admin|actuator|swagger|openapi|\\.git|\\.env|config|debug|metrics|health|users|accounts|ldap|api-docs)(?:\\/|$)/i;
+const AUTH_SEGMENTS = new Set(['login','log-in','signin','sign-in','auth','oauth','token','session']);
+const DISCOVERY_SEGMENTS = new Set(['admin','actuator','swagger','openapi','.git','.env','config','debug','metrics','health','users','accounts','ldap','api-docs']);
 const SENSITIVE_PATH = /(?:\\.env|\\.git|config|secret|credential|private.?key|id_rsa|backup)/i;
 
 function validEvent(event) {
@@ -14,15 +14,19 @@ function timestamp(event) {
 }
 function normalizedPath(event) {
   const raw = typeof event.path === 'string' ? event.path : '';
-  return raw.split('?')[0].replace(/\\/{2,}/g, '/').toLowerCase();
+  const path = raw.split('?')[0].toLowerCase();
+  return path.startsWith('/') ? path : '/' + path;
+}
+function segments(path) {
+  return path.split('/').filter(Boolean);
 }
 
 export function analyzeSessionBehavior(events) {
   const list = (Array.isArray(events) ? events : [events]).filter(validEvent);
-  const paths = list.map(normalizedPath).filter(Boolean);
+  const paths = list.map(normalizedPath).filter((path) => path !== '/');
   const uniquePaths = new Set(paths);
-  const authPaths = paths.filter((path) => AUTH_PATH.test(path));
-  const discoveryPaths = [...new Set(paths.filter((path) => DISCOVERY_PATH.test(path)))];
+  const authPaths = paths.filter((path) => segments(path).some((part) => AUTH_SEGMENTS.has(part)));
+  const discoveryPaths = [...new Set(paths.filter((path) => segments(path).some((part) => DISCOVERY_SEGMENTS.has(part))))];
   const sensitivePaths = [...new Set(paths.filter((path) => SENSITIVE_PATH.test(path)))];
   const times = list.map(timestamp).filter((value) => value !== null).sort((a, b) => a - b);
   const spanMs = times.length >= 2 ? times[times.length - 1] - times[0] : null;
