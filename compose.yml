@@ -4,16 +4,15 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8088:8088" # maze; configure an explicit proxy if public access is needed
-      - "127.0.0.1:9091:9091" # dashboard: never publish directly
+      - "127.0.0.1:8088:8088"
+      - "127.0.0.1:9091:9091"
     volumes:
       - trap-data:/data
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m
     cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
     cpus: 1
     pids_limit: 100
@@ -22,8 +21,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    networks:
-      - trapman-isolated
+    networks: [trapman-isolated]
 
   trapman-decoys:
     build:
@@ -40,13 +38,34 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=8m
     cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 96m
     cpus: 0.5
     pids_limit: 32
-    networks:
-      - trapman-isolated
+    networks: [trapman-isolated]
+
+  federation-collector:
+    profiles: [federation]
+    build: .
+    command: ["node", "scripts/collector.js"]
+    environment:
+      TRAP_FEDERATION_SECRET: \${TRAP_FEDERATION_SECRET:?set a long random federation secret}
+      TRAP_COLLECTOR_HOST: 0.0.0.0
+      TRAP_COLLECTOR_PORT: 9192
+      TRAP_COLLECTOR_DIR: /data/federation
+    ports:
+      - "127.0.0.1:9192:9192"
+    volumes:
+      - trap-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    networks: [trapman-isolated]
 
 networks:
   trapman-isolated:
