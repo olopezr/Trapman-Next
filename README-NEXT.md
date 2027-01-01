@@ -14,9 +14,9 @@ The `feat/security-hardening` branch contains:
 - CI workflow and weekly Dependabot updates.
 - Per-session, bounded visitor classification with confidence and evidence.
 - Initial MITRE ATT&CK technique hypotheses with confidence and evidence fields.
-- Versioned privacy-minimized event envelope and bounded local spool primitive.
+- Versioned privacy-minimized event envelope and bounded local JSONL spool, wired into the HTTP request path.
 - HMAC-signed federation batches and an opt-in HTTP collector (place behind an mTLS reverse proxy for remote sensors).
-- Scoped synthetic honeytoken primitive.
+- Scoped synthetic honeytokens, CLI issuance/inspection, and request-time detection of their reuse.
 - ECS/CEF formatters that do not transmit data.
 - Per-session intelligence is attached to existing telemetry; privacy-minimized v1 events are also written to a bounded JSONL spool.
 - Rust standard-library TCP decoys for SSH banner, SMTP greeting/limited commands, Redis PING/INFO-only behavior, PostgreSQL startup error response, and DNS NXDOMAIN.
@@ -28,6 +28,13 @@ Existing HTTP application:
 ```bash
 npm test
 npm start
+```
+
+Issue and inspect synthetic honeytokens (uses the deployment secret in `data/secret`):
+
+```bash
+npm run honeytoken -- issue gitlab
+npm run honeytoken -- inspect ht_gitlab_...
 ```
 
 Replay a telemetry JSON array:
@@ -56,4 +63,4 @@ real users, relays mail, runs database queries, or proxies traffic.
 
 ## Important limitations
 
-The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. SIEM modules format events but do not transmit them; use an external collector with explicit egress policy. The federation HTTP collector verifies HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
+The protocol sidecar implements only narrow synthetic interactions, not full protocol compatibility. PostgreSQL returns an error after startup and DNS always returns NXDOMAIN. SIEM modules format events but do not transmit them; use an external collector with explicit egress policy. The federation HTTP collector verifies timestamped, replay-protected HMAC-signed batches but does not terminate TLS or provide mutual TLS itself. Put it behind a separately managed mTLS reverse proxy before accepting remote sensors.
