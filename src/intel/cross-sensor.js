@@ -20,11 +20,12 @@ export function buildCrossSensorInvestigations(events, {
   }
   const groups = new Map(), seen = new Set();
   let accepted = 0, rejected = 0, truncated = 0, withoutAddress = 0, duplicates = 0;
-  for (const event of events) {
+  for (let index = 0; index < events.length; index++) {
+    if (accepted + rejected + duplicates + withoutAddress >= maxEvents) { truncated += events.length - index; break; }
+    const event = events[index];
     if (!valid(event)) { rejected++; continue; }
     if (seen.has(event.id)) { duplicates++; continue; }
     seen.add(event.id);
-    if (accepted >= maxEvents) { truncated++; continue; }
     const ip = str(event.source?.ip, 64).trim();
     if (!ip || !isIP(ip)) { withoutAddress++; continue; }
     const fingerprint = createHmac('sha256', secret).update(ip).digest('hex').slice(0, 32);
