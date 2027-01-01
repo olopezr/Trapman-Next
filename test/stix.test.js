@@ -18,4 +18,6 @@ test('STIX 2.1 export keeps public indicators and excludes private and documenta
   assert.equal(publicAddress('100.64.1.1'), false);
   assert.equal(publicAddress('192.88.99.1'), false);
   assert.equal(publicAddress('93.184.216.34'), true);
+  assert.equal(publicAddress('2001:db8::1'), false);
+  assert.equal(publicAddress('2001:4860:4860::8888'), true);
 });
