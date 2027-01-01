@@ -14,6 +14,7 @@ test('STIX 2.1 export keeps public indicators and excludes private and documenta
   assert.equal(bundle.objects.length, 2);
   assert.equal(bundle.objects[1].pattern, "[ipv4-addr:value = '93.184.216.34']");
   assert.equal(bundle.objects[1].confidence, 35);
+  assert.equal(bundle.objects[1].indicator_types[0], 'anomalous-activity');
   assert.equal(publicAddress('10.0.0.1'), false);
   assert.equal(publicAddress('100.64.1.1'), false);
   assert.equal(publicAddress('192.88.99.1'), false);
