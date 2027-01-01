@@ -62,7 +62,7 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
       const requested = Number(url.searchParams.get('limit') || 2000);
       const limit = Number.isFinite(requested) ? Math.max(1, Math.min(5000, Math.floor(requested))) : 2000;
       readFile(eventSpool.file, 'utf8').then((raw) => {
-        const lines = raw.split('\\n').filter(Boolean).slice(-limit);
+        const lines = raw.split('\n').filter(Boolean).slice(-limit);
         const events = [];
         let malformed = 0;
         for (const line of lines) {
