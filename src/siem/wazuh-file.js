@@ -9,6 +9,7 @@ export async function appendBoundedJsonl(file, content, { maxBytes = 64 * 1024 *
   const incoming = Buffer.isBuffer(content) ? content : Buffer.from(String(content));
   if (incoming.length > maxBytes) throw new Error('Wazuh JSONL batch exceeds output capacity');
   await mkdir(dirname(file), { recursive: true, mode: 0o750 });
+  await chmod(dirname(file), 0o750);
   const current = await readFile(file).catch((error) => error.code === 'ENOENT' ? Buffer.alloc(0) : Promise.reject(error));
   let output = Buffer.concat([current, incoming]);
   if (output.length > maxBytes) {
