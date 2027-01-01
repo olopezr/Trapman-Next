@@ -1,8 +1,9 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
 import { appendBoundedJsonl } from '../src/siem/wazuh-file.js';
+import { openJsonlSnapshot } from '../src/events/jsonl-reader.js';
 
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
@@ -112,40 +113,39 @@ async function once() {
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
   }
-  let data;
-  try { data = await readFile(source); }
+
+  let snapshot;
+  try { snapshot = await openJsonlSnapshot(source); }
   catch (error) { if (error.code === 'ENOENT') return; throw error; }
-  if (data.length > 256 * 1024 * 1024) throw new Error('event spool exceeds the 256 MiB forwarder safety limit');
-  const fingerprint = createHash('sha256').update(data.subarray(0, Math.min(4096, data.length))).digest('hex');
-  if (cursor.fingerprint && cursor.fingerprint !== fingerprint) cursor.offset = 0;
-  if (cursor.offset > data.length || cursor.offset < 0) cursor.offset = 0;
-  cursor.fingerprint = fingerprint;
+  try {
+    if (cursor.fingerprint && cursor.fingerprint !== snapshot.fingerprint) cursor.offset = 0;
+    if (cursor.offset > snapshot.size || cursor.offset < 0) cursor.offset = 0;
+    cursor.fingerprint = snapshot.fingerprint;
 
-  const rest = data.subarray(cursor.offset).toString('utf8');
-  const lines = rest.split('\n');
-  const entries = [];
-  let consumed = 0;
-  for (let i = 0; i < lines.length - 1; i++) {
-    const line = lines[i];
-    consumed += Buffer.byteLength(line + '\n');
-    if (!line) { entries.push({ event: null, nextOffset: cursor.offset + consumed }); continue; }
-    entries.push({ event: JSON.parse(line), nextOffset: cursor.offset + consumed });
-  }
-
-  const batchMode = ['elastic-bulk', 'splunk-hec', 'sentinel-dcr'].includes(format);
-  if (!batchMode) {
-    for (const entry of entries) {
-      if (!entry.event) { cursor.offset = entry.nextOffset; await saveCursor(cursor); continue; }
-      await send([entry.event], entry.nextOffset, cursor);
+    const batchMode = ['elastic-bulk', 'splunk-hec', 'sentinel-dcr'].includes(format);
+    let events = [];
+    let nextOffset = cursor.offset;
+    for await (const record of snapshot.lines(cursor.offset)) {
+      nextOffset = record.offset;
+      if (!record.line) continue;
+      const event = JSON.parse(record.line);
+      if (batchMode) {
+        events.push(event);
+        if (events.length >= batchSize) {
+          await send(events, nextOffset, cursor);
+          events = [];
+        }
+      } else {
+        await send([event], nextOffset, cursor);
+      }
     }
-    return;
-  }
-  for (let start = 0; start < entries.length; start += batchSize) {
-    const group = entries.slice(start, start + batchSize);
-    const events = group.filter((entry) => entry.event).map((entry) => entry.event);
-    const nextOffset = group.at(-1).nextOffset;
-    if (!events.length) { cursor.offset = nextOffset; await saveCursor(cursor); continue; }
-    await send(events, nextOffset, cursor);
+    if (events.length) await send(events, nextOffset, cursor);
+    else if (nextOffset > cursor.offset) {
+      cursor.offset = nextOffset;
+      await saveCursor(cursor);
+    }
+  } finally {
+    await snapshot.close();
   }
 }
 
