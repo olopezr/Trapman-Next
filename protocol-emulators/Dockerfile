@@ -11,5 +11,5 @@ RUN adduser -D -H -u 10001 decoy
 COPY --from=builder /build/target/release/trapman-decoys /usr/local/bin/trapman-decoys
 USER 10001:10001
 ENV DECOY_BIND=0.0.0.0
-EXPOSE 2222 2525 25432 26379 5353/udp
+EXPOSE 2222 2525 1143 13306 1502 25432 26379 5353/udp
 ENTRYPOINT ["/usr/local/bin/trapman-decoys"]
