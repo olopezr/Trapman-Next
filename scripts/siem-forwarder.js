@@ -22,7 +22,8 @@ if (!SIEM_FORMATS.includes(format)) { console.error('TRAP_SIEM_FORMAT must be on
 if (format !== 'wazuh-jsonl' && !endpoint) { console.error('TRAP_SIEM_URL is required'); process.exit(2); }
 if (!Number.isFinite(interval) || interval < 250 || interval > 300_000) { console.error('TRAP_SIEM_INTERVAL_MS must be between 250 and 300000'); process.exit(2); }
 if (hasPartialAzureCredentials) { console.error('All TRAP_AZURE_TENANT_ID, TRAP_AZURE_CLIENT_ID and TRAP_AZURE_CLIENT_SECRET values are required together'); process.exit(2); }
-if (format === 'sentinel-dcr' && !token && !hasAzureCredentials) { console.error('Sentinel DCR needs TRAP_SIEM_TOKEN or Azure client credentials'); process.exit(2); }\nif (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event'].includes(format) && !token) {
+if (format === 'sentinel-dcr' && !token && !hasAzureCredentials) { console.error('Sentinel DCR needs TRAP_SIEM_TOKEN or Azure client credentials'); process.exit(2); }
+if (['splunk-hec', 'elastic-bulk', 'thehive-alert', 'misp-event'].includes(format) && !token) {
   console.error('TRAP_SIEM_TOKEN is required for ' + format); process.exit(2);
 }
 const url = endpoint ? new URL(endpoint) : null;
@@ -67,8 +68,17 @@ async function send(events, nextOffset, cursor) {
   });
   if (format === 'wazuh-jsonl') {
     await mkdir(dirname(wazuhFile), { recursive: true, mode: 0o750 });
-    await appendFile(wazuhFile, payload, { mode: 0o640 });
-    await chmod(wazuhFile, 0o640);
+    const current = await readFile(wazuhFile).catch((error) => error.code === 'ENOENT' ? Buffer.alloc(0) : Promise.reject(error));
+    const cap = Number(process.env.TRAP_WAZUH_MAX_MB || 64) * 1024 * 1024;
+    if (!Number.isSafeInteger(cap) || cap < 1024 * 1024 || cap > 4096 * 1024 * 1024) throw new Error('TRAP_WAZUH_MAX_MB must be between 1 and 4096');
+    const incoming = Buffer.from(payload);
+    const combined = Buffer.concat([current, incoming]);
+    const bounded = combined.length > cap ? combined.subarray(combined.length - cap) : combined;
+    const firstNewline = bounded.indexOf(10);
+    const safe = firstNewline >= 0 && bounded.length > cap - Math.max(cap - incoming.length, 0) ? bounded.subarray(firstNewline + 1) : bounded;
+    const temp = wazuhFile + '.' + randomUUID() + '.tmp';
+    try { await writeFile(temp, safe, { mode: 0o640 }); await chmod(temp, 0o640); await rename(temp, wazuhFile); }
+    catch (error) { await rm(temp, { force: true }).catch(() => {}); throw error; }
   } else {
     const response = await fetch(url, {
       method: 'POST',
@@ -78,6 +88,10 @@ async function send(events, nextOffset, cursor) {
     });
     const responseText = await response.text();
     if (!response.ok) throw new Error('SIEM collector returned HTTP ' + response.status + ': ' + responseText.slice(0, 300));
+    if (format === 'elastic-bulk' && responseText) {
+      const result = JSON.parse(responseText);
+      if (result.errors === true) throw new Error('Elasticsearch/OpenSearch bulk ingestion reported errors');
+    }
     if (['splunk-hec', 'sentinel-dcr'].includes(format) && responseText) {
       try {
         const result = JSON.parse(responseText);
