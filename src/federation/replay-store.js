@@ -18,11 +18,8 @@ export class ReplayStore {
       await mkdir(dirname(store.file), { recursive: true, mode: 0o700 });
       try {
         const saved = JSON.parse(await readFile(store.file, 'utf8'));
-        if (saved?.version === 1 && Array.isArray(saved.entries)) {
-          for (const pair of saved.entries) {
-            if (Array.isArray(pair) && typeof pair[0] === 'string' && Number.isFinite(pair[1])) store.entries.set(pair[0], pair[1]);
-          }
-        }
+        if (!saved || saved.version !== 1 || !Array.isArray(saved.entries) || saved.entries.some((pair) => !Array.isArray(pair) || typeof pair[0] !== 'string' || !Number.isFinite(pair[1]))) throw new Error('invalid replay-state schema');
+        for (const pair of saved.entries) store.entries.set(pair[0], pair[1]);
         await chmod(store.file, 0o600);
       } catch (error) {
         if (error.code !== 'ENOENT') throw new Error('federation replay state is unreadable; refusing startup', { cause: error });
