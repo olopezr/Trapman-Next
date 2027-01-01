@@ -57,7 +57,7 @@ services:
       TRAP_COLLECTOR_PORT: 9192
       TRAP_COLLECTOR_DIR: /data/federation
       TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json
-      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json\n      TRAP_COLLECTOR_REPLAY_FILE: /data/federation/replay.json\n      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json
+      TRAP_COLLECTOR_CORRELATION_FILE: /data/federation/correlation.json
     ports:
       - "127.0.0.1:9192:9192"
     volumes:
@@ -97,10 +97,6 @@ services:
     pids_limit: 32
     networks: [siem-egress]
 
-networks:
-  trapman-isolated:
-    internal: true
-  siem-egress:
 
   wazuh-jsonl-forwarder:
     profiles: [wazuh]
@@ -126,6 +122,10 @@ networks:
     cpus: 0.5
     pids_limit: 32
     networks: [trapman-isolated]
+networks:
+  trapman-isolated:
+    internal: true
+  siem-egress:
 
 volumes:
   trap-data:
