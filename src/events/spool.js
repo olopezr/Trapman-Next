@@ -26,7 +26,7 @@ export class EventSpool {
     this.timer = null;
     this.writing = null;
     this.lock = Promise.resolve();
-    this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map() };
+    this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map(), confidence: { count: 0, total: 0, buckets: [0, 0, 0, 0] } };
   }
 
   exclusive(task) {
@@ -163,13 +163,20 @@ export class EventSpool {
     this.error = null;
   }
 
-  resetIntelligence() { this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map() }; }
+  resetIntelligence() { this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map(), confidence: { count: 0, total: 0, buckets: [0, 0, 0, 0] } }; }
 
   remember(event) {
     if (!event || typeof event !== 'object') return;
     const activity = event.activity || {};
     if (activity.honeytoken_scope) this.intelligence.honeytokens++;
     if (event.visitor?.kind) this.intelligence.visitors.set(event.visitor.kind, (this.intelligence.visitors.get(event.visitor.kind) || 0) + 1);
+    const confidence = event.visitor?.confidence;
+    if (typeof confidence === 'number' && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) {
+      const summary = this.intelligence.confidence;
+      summary.count++;
+      summary.total += confidence;
+      summary.buckets[confidence < 0.4 ? 0 : confidence < 0.6 ? 1 : confidence < 0.8 ? 2 : 3]++;
+    }
     for (const technique of activity.techniques || []) {
       const id = String(technique?.id || '');
       if (!id) continue;
@@ -189,6 +196,7 @@ export class EventSpool {
       retentionDays: this.retentionDays, lastPrunedAt: this.lastPrunedAt, error: this.error,
       intelligence: {
         honeytokens: this.intelligence.honeytokens,
+        confidence: { samples: this.intelligence.confidence.count, average: this.intelligence.confidence.count ? this.intelligence.confidence.total / this.intelligence.confidence.count : null, buckets: this.intelligence.confidence.buckets.map((count, index) => ({ range: ['0–39%', '40–59%', '60–79%', '80–100%'][index], count })) },
         visitors: [...this.intelligence.visitors].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
         techniques: [...this.intelligence.techniques.values()].sort((a, b) => b.count - a.count)
       }
