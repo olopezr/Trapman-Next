@@ -1,7 +1,8 @@
-import { appendFile, chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
+import { appendBoundedJsonl } from '../src/siem/wazuh-file.js';
 
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
@@ -67,18 +68,8 @@ async function send(events, nextOffset, cursor) {
     sourcetype: process.env.TRAP_SPLUNK_SOURCETYPE || 'trapman:json'
   });
   if (format === 'wazuh-jsonl') {
-    await mkdir(dirname(wazuhFile), { recursive: true, mode: 0o750 });
-    const current = await readFile(wazuhFile).catch((error) => error.code === 'ENOENT' ? Buffer.alloc(0) : Promise.reject(error));
     const cap = Number(process.env.TRAP_WAZUH_MAX_MB || 64) * 1024 * 1024;
-    if (!Number.isSafeInteger(cap) || cap < 1024 * 1024 || cap > 4096 * 1024 * 1024) throw new Error('TRAP_WAZUH_MAX_MB must be between 1 and 4096');
-    const incoming = Buffer.from(payload);
-    const combined = Buffer.concat([current, incoming]);
-    const bounded = combined.length > cap ? combined.subarray(combined.length - cap) : combined;
-    const firstNewline = bounded.indexOf(10);
-    const safe = firstNewline >= 0 && bounded.length > cap - Math.max(cap - incoming.length, 0) ? bounded.subarray(firstNewline + 1) : bounded;
-    const temp = wazuhFile + '.' + randomUUID() + '.tmp';
-    try { await writeFile(temp, safe, { mode: 0o640 }); await chmod(temp, 0o640); await rename(temp, wazuhFile); }
-    catch (error) { await rm(temp, { force: true }).catch(() => {}); throw error; }
+    await appendBoundedJsonl(wazuhFile, payload, { maxBytes: cap });
   } else {
     const response = await fetch(url, {
       method: 'POST',
