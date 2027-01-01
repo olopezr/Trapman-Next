@@ -60,7 +60,8 @@ export function loadConfig(env = process.env) {
     allow: allowed(env.TRAP_ALLOW || ''),
     rate: number(env, 'TRAP_RATE', 25, 0.1, 10000), burst: number(env, 'TRAP_BURST', 80, 1, 100000),
     maxActive: number(env, 'TRAP_MAX_ACTIVE', 300, 1, 10000, true), delayMs: number(env, 'TRAP_DELAY_MS', 250, 0, 5000),
-    maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,\n    eventMaxBytes: number(env, 'TRAP_EVENT_MAX_MB', 64, 1, 4096) * 1024 * 1024,\n    eventRetentionDays: number(env, 'TRAP_EVENT_RETENTION_DAYS', 30, 1, 3650, true),
+    maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
+    eventMaxBytes: number(env, 'TRAP_EVENT_MAX_MB', 64, 1, 4096) * 1024 * 1024,\n    eventRetentionDays: number(env, 'TRAP_EVENT_RETENTION_DAYS', 30, 1, 3650, true),
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
     adapt: env.TRAP_ADAPT === '1', compact: env.TRAP_COMPACT === '1', firewall: env.TRAP_FIREWALL === '1',
