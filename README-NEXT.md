@@ -143,7 +143,7 @@ managed reverse proxy that enforces TLS and, preferably, mutual TLS. The collect
 and does not terminate TLS. The sender receives outbound access only through the opt-in
 federation-egress network. Do not publish port 9192 publicly.
 
-For independent sensor keys, configure the collector with TRAP_FEDERATION_KEYS_JSON, for example
+Federation and correlation keys must contain at least 32 bytes of entropy. For independent sensor keys, configure the collector with TRAP_FEDERATION_KEYS_JSON, for example
 {"madrid-edge-01":"<key-A>","santander-edge-02":"<key-B>"}. Each sender receives its own
 TRAP_FEDERATION_SECRET and matching TRAP_SENSOR_ID. Set
 TRAP_FEDERATION_CORRELATION_SECRET on the collector to a separate, stable secret shared by
