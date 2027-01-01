@@ -1,10 +1,16 @@
-FROM node:20-alpine
+FROM node:24-alpine
+
+ENV NODE_ENV=production \
+    TRAP_HOST=0.0.0.0 \
+    DASH_HOST=0.0.0.0 \
+    TRAP_DATA_DIR=/data
+
 WORKDIR /app
-COPY package.json LICENSE NOTICE ./
-COPY src ./src
-RUN mkdir /data && chown node:node /data
+COPY --chown=node:node package.json LICENSE NOTICE ./
+COPY --chown=node:node src ./src
+
+RUN mkdir -p /data && chown node:node /data
 USER node
-ENV TRAP_HOST=0.0.0.0 DASH_HOST=0.0.0.0 TRAP_DATA_DIR=/data
-VOLUME /data
+VOLUME ["/data"]
 EXPOSE 8088 9091
 CMD ["node", "src/main.js"]
