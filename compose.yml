@@ -78,8 +78,8 @@ services:
   siem-forwarder:
     profiles: [siem]
     build:
-      context: ./siem-forwarder
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: siem-forwarder/Dockerfile
     restart: unless-stopped
     environment:
       TRAP_SIEM_URL: ${TRAP_SIEM_URL:-}
