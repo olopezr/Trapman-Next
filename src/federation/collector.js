@@ -35,7 +35,7 @@ export function createCollector({ secret = null, keys = null, onBatch = () => {}
       if (!Array.isArray(batch.events) || batch.events.length > maxEvents ||
           batch.events.some((event) => !event || typeof event !== 'object' || Array.isArray(event) ||
             (event.sensor_id && event.sensor_id !== sensorId)) ||
-          typeof batch.batch_id !== 'string' || batch.batch_id.length > 128 ||
+          typeof batch.batch_id !== 'string' || batch.batch_id.length < 1 || batch.batch_id.length > 128 ||
           !Number.isFinite(issued) || age > 300_000 || age < -60_000) {
         res.writeHead(400).end(); return;
       }
