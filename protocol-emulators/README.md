@@ -6,6 +6,9 @@ This is intentionally a *low-interaction* simulator, not a production protocol s
 |---|---|---|
 | TCP/2222 | SSH identification banner, then close | Key exchange, authentication, shell, forwarding |
 | TCP/2525 | SMTP greeting; one EHLO/HELO, QUIT or generic error | AUTH, DATA, delivery, relay |
+| TCP/1143 | IMAP greeting, CAPABILITY and LOGOUT | LOGIN, AUTH, mailbox, message access |
+| TCP/13306 | MySQL protocol-10 handshake banner, then close | Authentication, SQL parser, database |
+| TCP/1502 | Modbus/TCP exception-only responses | Register reads/writes, device control |
 | TCP/25432 | PostgreSQL startup packet receives a synthetic ErrorResponse | Authentication, SQL parser, database |
 | TCP/26379 | RESP-like PING and INFO responses | SET/GET, scripting, modules, replication |
 | UDP/5353 | NXDOMAIN response | Recursive lookup, zone data, forwarding |
