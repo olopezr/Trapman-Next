@@ -1,7 +1,7 @@
 name: Tests
 
 concurrency:
-  group: trapman-next-tests-\${{ github.ref }}
+  group: trapman-next-tests-${{ github.ref }}
   cancel-in-progress: true
 
 on:
