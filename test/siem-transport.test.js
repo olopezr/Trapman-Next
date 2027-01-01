@@ -58,14 +58,14 @@ test('Wazuh JSONL file output rotates oldest complete records and keeps file bou
   const file = join(dir, 'trapman.json');
   const cap = 1024 * 1024;
   try {
-    const first = JSON.stringify({ id: 'first', padding: 'x'.repeat(500_000) }) + '\\n';
-    const second = JSON.stringify({ id: 'second', padding: 'y'.repeat(500_000) }) + '\\n';
-    const third = JSON.stringify({ id: 'third', padding: 'z'.repeat(100_000) }) + '\\n';
+    const first = JSON.stringify({ id: 'first', padding: 'x'.repeat(500_000) }) + '\n';
+    const second = JSON.stringify({ id: 'second', padding: 'y'.repeat(500_000) }) + '\n';
+    const third = JSON.stringify({ id: 'third', padding: 'z'.repeat(100_000) }) + '\n';
     await appendBoundedJsonl(file, first + second, { maxBytes: cap });
     await appendBoundedJsonl(file, third, { maxBytes: cap });
     const output = await readFile(file, 'utf8');
     assert.ok(Buffer.byteLength(output) <= cap);
-    const records = output.trim().split('\\n').map((line) => JSON.parse(line));
+    const records = output.trim().split('\n').map((line) => JSON.parse(line));
     assert.deepEqual(records.map((record) => record.id), ['second', 'third']);
     await assert.rejects(appendBoundedJsonl(file, 'x'.repeat(cap + 1), { maxBytes: cap }), /exceeds output capacity/);
   } finally {
