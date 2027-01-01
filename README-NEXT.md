@@ -129,6 +129,7 @@ events in signed batches:
 ~~~bash
 export TRAP_SENSOR_ID='madrid-edge-01'
 export TRAP_FEDERATION_SECRET="$(openssl rand -hex 32)"
+export TRAP_FEDERATION_CORRELATION_SECRET="$(openssl rand -hex 32)"
 docker compose --profile federation up --build
 ~~~
 
@@ -252,7 +253,7 @@ npm run stix-export -- data/events-v1/events.jsonl data/trapman-stix.json
 
 By default, the exporter includes only public IP addresses and excludes private, loopback,
 carrier-grade NAT, link-local, multicast, documentation and selected special-use ranges.
-Indicators are labelled suspicious-activity with modest confidence and a description that
+Indicators use the STIX anomalous-activity type with modest confidence and a description that
 explicitly disclaims attribution. They are observations for analyst review, not verified
 malicious infrastructure.
 
