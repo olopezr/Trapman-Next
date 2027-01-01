@@ -46,7 +46,7 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
     trap.flush();
     while (telemetry.writing) await telemetry.writing;
     await capture.writing;
-    while (eventSpool?.writing) await eventSpool.writing;
+    await eventSpool?.close();
   };
   return { access, telemetry, world, port, dashPort, close, flush: trap.flush };
 }
