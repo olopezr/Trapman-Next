@@ -9,7 +9,7 @@ test('cross-sensor correlation persists HMAC fingerprints without storing raw ad
   const dir = await mkdtemp(join(tmpdir(), 'trap-correlation-'));
   const file = join(dir, 'correlation.json');
   try {
-    const correlator = await SensorCorrelator.open({ secret: 'shared-secret-for-test', file, now: () => 1_000_000 });
+    const correlator = await SensorCorrelator.open({ secret: 'correlation-test-key-0123456789abcdef', file, now: () => 1_000_000 });
     const first = correlator.observe({ sensor_id: 'edge-a', occurred_at: new Date(900_000).toISOString(), source: { ip: '203.0.113.17' } });
     const second = correlator.observe({ sensor_id: 'edge-b', occurred_at: new Date(950_000).toISOString(), source: { ip: '203.0.113.17' } });
     assert.equal(first.group_id, second.group_id);
@@ -19,7 +19,7 @@ test('cross-sensor correlation persists HMAC fingerprints without storing raw ad
     const saved = await readFile(file, 'utf8');
     assert.equal(saved.includes('203.0.113.17'), false);
 
-    const restarted = await SensorCorrelator.open({ secret: 'shared-secret-for-test', file, now: () => 1_000_000 });
+    const restarted = await SensorCorrelator.open({ secret: 'correlation-test-key-0123456789abcdef', file, now: () => 1_000_000 });
     const third = restarted.observe({ sensor_id: 'edge-c', occurred_at: new Date(980_000).toISOString(), source: { ip: '203.0.113.17' } });
     assert.equal(third.group_id, first.group_id);
     assert.equal(third.sensor_count, 3);
@@ -34,8 +34,8 @@ test('correlator refuses corrupt state and ignores invalid IP values', async () 
   try {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(file, '{not-json');
-    await assert.rejects(SensorCorrelator.open({ secret: 'shared-secret', file }), /refusing startup/);
-    const clean = new SensorCorrelator({ secret: 'shared-secret' });
+    await assert.rejects(SensorCorrelator.open({ secret: 'correlation-test-key-0123456789abcdef', file }), /refusing startup/);
+    const clean = new SensorCorrelator({ secret: 'correlation-test-key-0123456789abcdef' });
     assert.equal(clean.observe({ source: { ip: 'not-an-ip' }, sensor_id: 'x' }), null);
   } finally {
     await rm(dir, { recursive: true, force: true });
