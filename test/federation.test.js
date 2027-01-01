@@ -1,19 +1,58 @@
-import {test} from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {createCollector} from '../src/federation/collector.js';
-import {signBatch} from '../src/federation/sign.js';
-test('collector accepts signed batches and rejects tampering and replay',async()=>{
- const received=[];const server=createCollector({secret:'shared-test-key',onBatch:events=>received.push(...events)});
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- try{
-  const url='http://127.0.0.1:'+server.address().port+'/v1/batches';
-  const batch=signBatch([{id:'evt-1'}],'shared-test-key');
-  const headers={'content-type':'application/json','x-trap-signature':batch.signature};
-  const ok=await fetch(url,{method:'POST',headers,body:batch.body});
-  assert.equal(ok.status,202);assert.equal(received.length,1);
-  const replay=await fetch(url,{method:'POST',headers,body:batch.body});
-  assert.equal(replay.status,409);
-  const bad=await fetch(url,{method:'POST',headers,body:batch.body+' '});
-  assert.equal(bad.status,401);
- }finally{await new Promise(resolve=>server.close(resolve));}
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createCollector } from '../src/federation/collector.js';
+import { ReplayStore } from '../src/federation/replay-store.js';
+import { signBatch } from '../src/federation/sign.js';
+
+const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const close = (server) => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+
+test('collector accepts signed batches and rejects tampering and replay', async () => {
+  const received = [];
+  const server = createCollector({ secret: 'shared-test-key', onBatch: (events) => received.push(...events) });
+  await listen(server);
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + '/v1/batches';
+    const batch = signBatch([{ id: 'evt-1' }], 'shared-test-key');
+    const headers = { 'content-type': 'application/json', 'x-trap-signature': batch.signature };
+    const accepted = await fetch(url, { method: 'POST', headers, body: batch.body });
+    assert.equal(accepted.status, 202);
+    assert.equal(received.length, 1);
+    const replay = await fetch(url, { method: 'POST', headers, body: batch.body });
+    assert.equal(replay.status, 409);
+    const tampered = await fetch(url, { method: 'POST', headers, body: batch.body + ' ' });
+    assert.equal(tampered.status, 401);
+  } finally {
+    await close(server);
+  }
+});
+
+test('collector replay rejection survives process restart through durable state', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-collector-'));
+  const file = join(dir, 'replay.json');
+  try {
+    const batch = signBatch([{ id: 'evt-durable' }], 'persistent-secret');
+    const headers = { 'content-type': 'application/json', 'x-trap-signature': batch.signature };
+    const firstStore = await ReplayStore.open({ file });
+    const first = createCollector({ secret: 'persistent-secret', replayStore: firstStore });
+    await listen(first);
+    const url1 = 'http://127.0.0.1:' + first.address().port + '/v1/batches';
+    assert.equal((await fetch(url1, { method: 'POST', headers, body: batch.body })).status, 202);
+    await close(first);
+
+    const secondStore = await ReplayStore.open({ file });
+    const second = createCollector({ secret: 'persistent-secret', replayStore: secondStore });
+    await listen(second);
+    try {
+      const url2 = 'http://127.0.0.1:' + second.address().port + '/v1/batches';
+      assert.equal((await fetch(url2, { method: 'POST', headers, body: batch.body })).status, 409);
+    } finally {
+      await close(second);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
