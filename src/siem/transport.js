@@ -29,7 +29,7 @@ export function buildPayload(format, events, options = {}) {
         sourcetype: options.sourcetype || '_json',
         event: toEcs(event)
       });
-    }).join('');
+    }).join('\n') + '\n';
   }
   if (format === 'sentinel-dcr') return JSON.stringify(events.map(toEcs));
   if (format === 'wazuh-jsonl') return events.map((event) => JSON.stringify(toEcs(event))).join('\n') + '\n';
