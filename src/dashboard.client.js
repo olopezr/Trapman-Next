@@ -78,11 +78,13 @@ function renderIntel(events) {
     [compact.format(data.retainedEvents || 0), 'Retained events'],
     [compact.format(data.dropped || 0), 'Dropped events'],
     [((data.bytes || 0) / 1048576).toFixed(1) + ' MB', 'Event spool'],
-    [compact.format(intel.honeytokens || 0), 'Honeytoken sightings']
+    [compact.format(intel.honeytokens || 0), 'Honeytoken sightings'],
+    [intel.confidence?.average == null ? '–' : `${Math.round(intel.confidence.average * 100)}%`, `Mean classifier confidence (${intel.confidence?.samples || 0} events)`]
   ];
   $('intel-tiles').replaceChildren(...tiles.map(([value, label]) => el('div', { className: 'tile' }, el('b', { textContent: value }), el('span', { textContent: label }))));
   fill('event-techniques', (intel.techniques || []).slice(0, 12), (t) => [el('td', { textContent: t.id + ' — ' + t.name }), num(t.count)]);
   fill('event-visitors', (intel.visitors || []), (v) => [el('td', { textContent: v.name }), num(v.count)]);
+  fill('event-confidence', intel.confidence?.buckets || [], (v) => [el('td', { textContent: v.range }), num(v.count)]);
   const last = data.lastPrunedAt ? ' Last retention check: ' + new Date(data.lastPrunedAt).toLocaleString('en-GB') + '.' : '';
   $('event-status').textContent = 'Retention: ' + (data.retentionDays || 0) + ' days; capacity: ' + ((data.maxBytes || 0) / 1048576).toFixed(0) + ' MB.' + last + (data.error ? ' Error: ' + data.error : '');
 }

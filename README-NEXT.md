@@ -82,8 +82,11 @@ The default event spool is:
 
 Old records are removed by age and oldest-first compaction when the byte cap is reached. If the
 queue is full or one record exceeds the configured capacity, the record is dropped and counted;
-monitor the dashboard event metrics. Configure a longer or shorter period based on your lawful
-basis and retention policy.
+monitor the dashboard event metrics. The threat-intelligence panel also shows the mean
+classifier confidence and a four-band confidence distribution, calculated from retained events
+and rebuilt when the spool is pruned. These are heuristic model-confidence summaries, not
+calibrated probabilities or evidence of malicious intent. Configure a longer or shorter period
+based on your lawful basis and retention policy.
 
 The normalized event contains request metadata, source IP/user-agent, visitor classification,
 confidence, defensive activity, ATT&CK hypotheses and honeytoken scope. It deliberately excludes
