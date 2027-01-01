@@ -4,7 +4,7 @@ WORKDIR /app
 COPY --chown=node:node package.json ./
 COPY --chown=node:node src ./src
 COPY --chown=node:node scripts ./scripts
-RUN mkdir -p /state && chown node:node /state
+RUN mkdir -p /state /output && chown node:node /state /output
 USER node
-VOLUME ["/state"]
+VOLUME ["/state", "/output"]
 CMD ["node","scripts/siem-forwarder.js"]
