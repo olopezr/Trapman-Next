@@ -5,14 +5,11 @@ export const SIEM_FORMATS = Object.freeze(['ecs', 'cef', 'elastic-bulk', 'splunk
 
 export function buildPayload(format, events, options = {}) {
   if (!Array.isArray(events) || !events.length) throw new Error('at least one event is required');
-  if (format === 'ecs') {
-    if (events.length !== 1) throw new Error('ecs mode sends one event per request');
-    return JSON.stringify(toEcs(events[0]));
+  if (['ecs', 'cef', 'thehive-alert', 'misp-event'].includes(format) && events.length !== 1) {
+    throw new Error(format + ' mode sends one event per request');
   }
-  if (format === 'cef') {
-    if (events.length !== 1) throw new Error('cef mode sends one event per request');
-    return toCef(events[0]);
-  }
+  if (format === 'ecs') return JSON.stringify(toEcs(events[0]));
+  if (format === 'cef') return toCef(events[0]);
   if (format === 'elastic-bulk') {
     const index = options.index || 'trapman-events';
     if (!INDEX.test(index) || index.startsWith('_')) throw new Error('invalid Elasticsearch index name');
@@ -34,42 +31,44 @@ export function buildPayload(format, events, options = {}) {
       });
     }).join('');
   }
-  if (format === 'sentinel-dcr') return JSON.stringify(events.map(toEcs));\n  if (format === 'wazuh-jsonl') return events.map((event) => JSON.stringify(toEcs(event))).join('\\n') + '\\n';
+  if (format === 'sentinel-dcr') return JSON.stringify(events.map(toEcs));
+  if (format === 'wazuh-jsonl') return events.map((event) => JSON.stringify(toEcs(event))).join('\n') + '\n';
   if (format === 'thehive-alert') {
-    return JSON.stringify(events.map((event) => {
-      const ip = event.source?.ip || 'unknown';
-      const id = String(event.id || ((event.sensor_id || 'sensor') + '-' + (event.occurred_at || Date.now()))).slice(0, 128);
-      const techniques = (event.activity?.techniques || []).map((item) => item.id).filter(Boolean);
-      return {
-        type: 'Trapman honeypot interaction',
-        source: 'Trapman Next',
-        sourceRef: id,
-        title: 'Honeypot interaction from ' + ip,
-        description: 'Sensor ' + (event.sensor_id || 'unknown') + ' observed ' + (event.request?.method || 'request') + ' ' + (event.request?.path || '/') + '; this is a defensive observation, not verified attribution.',
-        severity: techniques.includes('T1110') ? 2 : 1,
-        tlp: 2,
-        tags: ['trapman', ...techniques.map((item) => 'attack:' + item)],
-        artifacts: ip === 'unknown' ? [] : [{ dataType: 'ip', data: ip, message: 'Source address observed by honeypot' }]
-      };
-    }));
+    const event = events[0];
+    const ip = event.source?.ip || 'unknown';
+    const id = String(event.id || ((event.sensor_id || 'sensor') + '-' + (event.occurred_at || Date.now()))).slice(0, 128);
+    const techniques = (event.activity?.techniques || []).map((item) => item.id).filter(Boolean);
+    return JSON.stringify({
+      type: 'Trapman honeypot interaction',
+      source: 'Trapman Next',
+      sourceRef: id,
+      title: 'Honeypot interaction from ' + ip,
+      description: 'Sensor ' + (event.sensor_id || 'unknown') + ' observed ' + (event.request?.method || 'request') + ' ' + (event.request?.path || '/') + '; this is a defensive observation, not verified attribution.',
+      severity: techniques.includes('T1110') ? 2 : 1,
+      tlp: 2,
+      tags: ['trapman', ...techniques.map((item) => 'attack:' + item)],
+      artifacts: ip === 'unknown' ? [] : [{ dataType: 'ip', data: ip, message: 'Source address observed by honeypot' }]
+    });
   }
   if (format === 'misp-event') {
-    return JSON.stringify(events.map((event) => {
-      const ip = event.source?.ip || '';
-      const attributes = ip ? [{ type: 'ip-src', category: 'Network activity', value: ip, to_ids: true, comment: 'Observed source address; honeypot telemetry is not proof of malicious ownership' }] : [];
-      const tags = (event.activity?.techniques || []).map((item) => 'misp-galaxy:mitre-attack-pattern=' + item.id);
-      return {
-        Event: {
-          info: 'Trapman Next observation ' + (event.id || event.occurred_at || ''),
-          distribution: 0,
-          threat_level_id: 3,
-          analysis: 2,
-          date: String((event.occurred_at || new Date().toISOString()).slice(0, 10)),
-          Tag: [...tags, 'tlp:amber'].map((name) => ({ name })),
-          Attribute: attributes
-        }
-      };
-    }));
+    const event = events[0];
+    const ip = event.source?.ip || '';
+    const attributes = ip ? [{
+      type: 'ip-src', category: 'Network activity', value: ip, to_ids: false,
+      comment: 'Observed source address; honeypot telemetry is not proof of malicious ownership'
+    }] : [];
+    const tags = (event.activity?.techniques || []).map((item) => 'misp-galaxy:mitre-attack-pattern=' + item.id);
+    return JSON.stringify({
+      Event: {
+        info: 'Trapman Next observation ' + (event.id || event.occurred_at || ''),
+        distribution: 0,
+        threat_level_id: 3,
+        analysis: 2,
+        date: String((event.occurred_at || new Date().toISOString()).slice(0, 10)),
+        Tag: [...tags, 'tlp:amber'].map((name) => ({ name })),
+        Attribute: attributes
+      }
+    });
   }
   throw new Error('unsupported SIEM format: ' + format);
 }
