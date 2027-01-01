@@ -19,7 +19,7 @@ await chmod(dir, 0o700);
 
 const replayStore = await ReplayStore.open({
   file: process.env.TRAP_COLLECTOR_REPLAY_FILE || join(dir, 'replay.json'),
-  ttlMs: 300_000,
+  ttlMs: 420_000,
   maxEntries: 10_000
 });
 const eventMaxMb = Number(process.env.TRAP_COLLECTOR_EVENT_MAX_MB || 256);
