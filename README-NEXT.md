@@ -165,7 +165,8 @@ docker compose --profile federation up --build
 ~~~
 
 The default target is the Compose collector at
-http://federation-collector:9192/v1/batches. The collector persists replay identifiers under
+http://federation-collector:9192/v1/batches. `npm run correlations -- data/federation/events/events.jsonl` on the collector lists the
+addresses that several sensors saw. The collector persists replay identifiers under
 data/federation/replay.json (seven-minute replay retention, covering five-minute batch age plus future clock skew) and correlation state under
 data/federation/correlation.json. The federated event spool is written to data/federation/events/events.jsonl, with a default 30-day retention and 256 MiB byte cap. Configure TRAP_COLLECTOR_EVENT_RETENTION_DAYS and TRAP_COLLECTOR_EVENT_MAX_MB.
 
@@ -173,6 +174,18 @@ For a remote collector, set TRAP_FEDERATION_URL to an HTTPS endpoint fronted by 
 managed reverse proxy that enforces TLS and, preferably, mutual TLS. The collector itself is HTTP
 and does not terminate TLS. The sender receives outbound access only through the opt-in
 federation-egress network. Do not publish port 9192 publicly.
+
+On the collector host, the proxy needs a port to reach: the internal network of compose.yml has
+none, so add compose.collector.yml, which publishes the collector on 127.0.0.1:9192 only.
+
+~~~bash
+docker compose -f compose.yml -f compose.collector.yml --profile federation up --build federation-collector
+~~~
+
+Forwarders (federation and SIEM) remember the last event sent, so a full event file that drops its
+oldest records does not send the rest again. An unreadable line is skipped with a message. If a
+reply is lost after the collector stored a batch, that batch is sent once more: drop repeats by
+event `id`.
 
 Federation and correlation keys must contain at least 32 bytes of entropy. For independent sensor keys, configure the collector with TRAP_FEDERATION_KEYS_JSON, for example
 {"madrid-edge-01":"<key-A>","santander-edge-02":"<key-B>"}. Each sender receives its own

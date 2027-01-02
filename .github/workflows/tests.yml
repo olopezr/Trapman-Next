@@ -79,3 +79,20 @@ jobs:
             echo 'the container reached the internet'; exit 1
           fi
           compose down -v
+      - name: An event of the sensor reaches the collector, and the collector has a port for its proxy
+        env:
+          TRAP_FEDERATION_SECRET: ci-only-federation-secret-0123456789abcdef
+        run: |
+          compose() { docker compose -f compose.yml -f compose.collector.yml --profile federation --profile wazuh "$@"; }
+          compose up -d trapman federation-collector federation-forwarder wazuh-jsonl-forwarder
+          visit="require('http').get({port:8088,headers:{host:'tarnwick.localhost'}},(r)=>r.resume()).on('error',()=>{})"
+          found=
+          for i in $(seq 1 30); do
+            compose exec -T trapman node -e "$visit" || true
+            sleep 3
+            if compose exec -T federation-collector grep -qs '"federation_sensor_id":"local"' /data/federation/events/events.jsonl \
+              && compose exec -T wazuh-jsonl-forwarder test -s /output/trapman.json; then found=1; break; fi
+          done
+          [ -n "$found" ] || { compose logs --tail 50; exit 1; }
+          [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:9192/v1/batches)" = 400 ]
+          compose down -v

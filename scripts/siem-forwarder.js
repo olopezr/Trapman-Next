@@ -1,9 +1,10 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { buildPayload, endpointHeaders, SIEM_FORMATS } from '../src/siem/transport.js';
 import { appendBoundedJsonl } from '../src/siem/wazuh-file.js';
 import { openJsonlSnapshot } from '../src/events/jsonl-reader.js';
+import { parseEvent, resumeOffset } from '../src/events/cursor.js';
 
 const source = process.env.TRAP_SIEM_SOURCE || '/data/events-v1/events.jsonl';
 const state = process.env.TRAP_SIEM_STATE || '/state/cursor';
@@ -103,6 +104,7 @@ async function send(events, nextOffset, cursor) {
     }
   }
   cursor.offset = nextOffset;
+  cursor.lastId = events.at(-1).id;
   await saveCursor(cursor);
 }
 
@@ -119,8 +121,7 @@ async function once() {
   try { snapshot = await openJsonlSnapshot(source); }
   catch (error) { if (error.code === 'ENOENT') return; throw error; }
   try {
-    if (cursor.fingerprint && cursor.fingerprint !== snapshot.fingerprint) cursor.offset = 0;
-    if (cursor.offset > snapshot.size || cursor.offset < 0) cursor.offset = 0;
+    cursor.offset = await resumeOffset(snapshot, cursor);
     cursor.fingerprint = snapshot.fingerprint;
 
     const batchMode = ['elastic-bulk', 'splunk-hec', 'sentinel-dcr'].includes(format);
@@ -129,7 +130,8 @@ async function once() {
     for await (const record of snapshot.lines(cursor.offset)) {
       nextOffset = record.offset;
       if (!record.line) continue;
-      const event = JSON.parse(record.line);
+      const event = parseEvent(record.line);
+      if (!event) { console.error('skipped an unreadable event line'); continue; }
       if (batchMode) {
         events.push(event);
         if (events.length >= batchSize) {

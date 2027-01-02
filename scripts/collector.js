@@ -42,7 +42,8 @@ const server = createCollector({
   keys,
   replayStore,
   onBatch: async (events, batch) => {
-    const enriched = events.map((event) => {
+    // The correlation is the collector's own finding: one that a sensor claims is dropped.
+    const enriched = events.map(({ correlation: _claimed, ...event }) => {
       const correlation = correlator.observe(event);
       return correlation ? { ...event, correlation, federation_sensor_id: batch.sensor_id } : { ...event, federation_sensor_id: batch.sensor_id };
     });

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
 
 export async function openJsonlSnapshot(file) {
   const handle = await open(file, 'r');
@@ -11,12 +10,6 @@ export async function openJsonlSnapshot(file) {
     const firstLineEnd = prefix.indexOf(10);
     const stablePrefix = firstLineEnd >= 0 ? prefix.subarray(0, firstLineEnd + 1) : prefix;
     const fingerprint = createHash('sha256').update(stablePrefix).digest('hex');
-    let trailingNewline = false;
-    if (info.size) {
-      const last = Buffer.alloc(1);
-      await handle.read(last, 0, 1, info.size - 1);
-      trailingNewline = last[0] === 10;
-    }
     let closed = false;
     return {
       size: info.size,
@@ -25,31 +18,26 @@ export async function openJsonlSnapshot(file) {
         if (closed) throw new Error('JSONL snapshot is closed');
         if (!Number.isSafeInteger(startOffset) || startOffset < 0 || startOffset > info.size) throw new Error('invalid JSONL cursor offset');
         if (startOffset === info.size) return;
-        const stream = handle.createReadStream({ start: startOffset, end: info.size - 1, autoClose: false });
-        const reader = createInterface({ input: stream, crlfDelay: Infinity });
-        let previous;
-        let offset = startOffset;
-        try {
-          for await (const line of reader) {
-            if (previous !== undefined) {
-              const bytes = Buffer.byteLength(previous) + 1;
-              if (bytes > maxLineBytes) throw new Error('JSONL record exceeds forwarder line limit');
-              offset += bytes;
-              yield { line: previous, offset };
-            }
-            previous = line;
+        // Read by position: a read stream would close the handle when it ends, and the
+        // snapshot is read a second time to find where to go on.
+        const chunk = Buffer.alloc(64 * 1024);
+        let pending = Buffer.alloc(0);
+        let offset = startOffset, position = startOffset;
+        const tooLong = () => new Error('JSONL record exceeds forwarder line limit');
+        while (position < info.size) {
+          const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, info.size - position), position);
+          if (!bytesRead) break;
+          position += bytesRead;
+          pending = Buffer.concat([pending, chunk.subarray(0, bytesRead)]);
+          // An unterminated final line stays: the writer may still be appending it.
+          for (let end = pending.indexOf(10); end >= 0; end = pending.indexOf(10)) {
+            if (end + 1 > maxLineBytes) throw tooLong();
+            offset += end + 1;
+            const line = pending.toString('utf8', 0, end).replace(/\r$/, '');
+            pending = pending.subarray(end + 1);
+            yield { line, offset };
           }
-          // readline yields an unterminated final line too. Do not advance past it:
-          // the writer may still be appending the record and its newline.
-          if (trailingNewline && previous !== undefined) {
-            const bytes = Buffer.byteLength(previous) + 1;
-            if (bytes > maxLineBytes) throw new Error('JSONL record exceeds forwarder line limit');
-            offset += bytes;
-            yield { line: previous, offset };
-          }
-        } finally {
-          reader.close();
-          stream.destroy();
+          if (pending.length > maxLineBytes) throw tooLong();
         }
       },
       async close() {
