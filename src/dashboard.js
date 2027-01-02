@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { buildInvestigationTimeline } from './intel/timeline.js';
 import { buildCrossSensorView } from './intel/correlation-view.js';
 import { buildInvestigationResponsePlans } from './intel/response-plan.js';
+import { IncidentError } from './incidents/store.js';
 
 const icon = readFileSync(new URL('./favicon.svg', import.meta.url));
 const html = readFileSync(new URL('./dashboard.html', import.meta.url));
@@ -11,8 +12,10 @@ const js = readFileSync(new URL('./dashboard.client.js', import.meta.url));
 const loginHtml = readFileSync(new URL('./login.html', import.meta.url));
 const loginJs = readFileSync(new URL('./login.client.js', import.meta.url));
 const mapJs = readFileSync(new URL('./map.client.js', import.meta.url));
+// Room for the largest incident: a 2000 character summary and 100 evidence IDs, also when escaped.
+const INCIDENT_BODY = 128 * 1024;
 
-export function createDashboard({ access, telemetry, capture, eventSpool, adapt, firewall, domain = '', company = '' }) {
+export function createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall, domain = '', company = '' }) {
   const answer = (req, res) => {
     const send = (status, type, body, more = {}) => res.writeHead(status, {
       ...more,
@@ -25,12 +28,16 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
     try { url = new URL(req.url, 'http://x'); } catch { return send(400, 'text/plain', 'Bad request\n'); }
     const path = url.pathname, run = url.searchParams.get('run') ?? ''; // '' is the newest run
     const json = (body) => (body ? send(200, 'application/json', JSON.stringify(body)) : send(404, 'text/plain', 'Not found\n'));
-    const known = access.allows(req.headers.cookie), post = req.method === 'POST' && ['/login', '/logout', '/api/runs'].includes(path);
+    const known = access.allows(req.headers.cookie), incidentPost = req.method === 'POST' && (/^\/api\/incidents$/.test(path) || /^\/api\/incidents\/[0-9a-f-]{36}\/(state|decisions)$/.test(path)), post = req.method === 'POST' && (['/login', '/logout', '/api/runs'].includes(path) || incidentPost);
     // Only from this page itself: another site cannot send this pair unasked.
     if (post && (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json')) return send(403, 'text/plain', 'Use the dashboard\n');
-    const body = (done) => {
+    const body = (done, max = 2000) => {
       let text = '';
-      req.setEncoding('utf8').on('data', (c) => { text += c; if (text.length > 2000) req.destroy(); }).on('end', async () => { try { await done(text); } catch (e) { failed(res, e); } });
+      req.setEncoding('utf8').on('data', (c) => {
+        if (res.headersSent) return;
+        text += c;
+        if (text.length > max) send(413, 'text/plain', 'Too large\n', { Connection: 'close' });
+      }).on('end', async () => { if (res.headersSent) return; try { await done(text); } catch (e) { failed(res, e); } });
     };
     if (post && path === '/login') {
       body((text) => {
@@ -48,6 +55,26 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
       return send(401, 'text/plain', 'Sign in first\n');
     }
     if (post && path === '/logout') return send(204, 'text/plain', undefined, { 'Set-Cookie': access.logout() });
+    if (incidentPost) {
+      if (!incidentStore) return send(503, 'text/plain', 'Incident response is unavailable\n');
+      body(async (text) => {
+        let input;
+        try { input = JSON.parse(text); } catch { return send(400, 'text/plain', 'Invalid JSON\n'); }
+        try {
+          if (path === '/api/incidents') return send(201, 'application/json', JSON.stringify(await incidentStore.create(input)));
+          const match = /^\/api\/incidents\/([0-9a-f-]{36})\/(state|decisions)$/.exec(path);
+          if (!match) return send(404, 'text/plain', 'Not found\n');
+          const result = match[2] === 'state'
+            ? await incidentStore.transition(match[1], input.state, input.note)
+            : await incidentStore.decide(match[1], input);
+          return send(200, 'application/json', JSON.stringify(result));
+        } catch (error) {
+          if (!(error instanceof IncidentError)) throw error;
+          return send(error.status, 'application/json', JSON.stringify({ error: error.message }));
+        }
+      }, INCIDENT_BODY);
+      return undefined;
+    }
     if (post) {
       body(async (text) => {
         try { send(200, 'application/json', JSON.stringify(await telemetry.startRun(JSON.parse(text)))); } catch (e) { send(409, 'text/plain', e.message); }
@@ -59,6 +86,12 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
     if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, events: eventSpool?.stats() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/incidents') {
+      if (!incidentStore) return send(503, 'text/plain', 'Incident response is unavailable\n');
+      const requested = Number(url.searchParams.get('limit') || 100);
+      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(500, Math.floor(requested))) : 100;
+      return json(incidentStore.list({ limit }));
+    }
     if (path === '/api/investigations') {
       if (!eventSpool?.file) return json(null);
       const requested = Number(url.searchParams.get('limit') || 2000);
