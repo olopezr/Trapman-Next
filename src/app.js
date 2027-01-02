@@ -8,7 +8,8 @@ import { Origins } from './origin.js';
 import { Capture } from './capture.js';
 import { Adapt } from './adapt.js';
 import { Firewall } from './firewall.js';
-import { createTrap } from './trap.js';
+import { clientKey, createTrap } from './trap.js';
+import { DecoyIngest } from './decoys/ingest.js';
 import { Access } from './access.js';
 import { createDashboard } from './dashboard.js';
 import { EventSpool } from './events/spool.js';
@@ -43,6 +44,10 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   const dash = createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
   const port = await listen(trap, cfg.port, cfg.host);
   const dashPort = await listen(dash, cfg.dashPort, cfg.dashHost);
+  // The protocol decoys run apart; what they saw joins the same event spool.
+  const decoys = eventSpool && cfg.decoyLog ? await new DecoyIngest({
+    file: cfg.decoyLog, allowed: cfg.allow, push: (event) => eventSpool.push(event), sessionOf: (ip) => world.hex(8, 'sid', clientKey(ip))
+  }).start() : null;
   const close = async () => {
     for (const s of [trap, dash]) { s.close(); s.closeAllConnections(); }
     // Let requests that are still reading or waiting finish their log line first.
@@ -50,7 +55,8 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
     trap.flush();
     while (telemetry.writing) await telemetry.writing;
     await capture.writing;
+    await decoys?.stop();
     await eventSpool?.close();
   };
-  return { access, telemetry, world, port, dashPort, close, flush: trap.flush };
+  return { access, telemetry, world, port, dashPort, decoys, close, flush: trap.flush };
 }

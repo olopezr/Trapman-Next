@@ -7,7 +7,7 @@ COPY src ./src
 RUN cargo build --release --locked
 
 FROM alpine:3.23
-RUN adduser -D -H -u 10001 decoy
+RUN adduser -D -H -u 10001 decoy && mkdir /decoy-log && chown 10001:10001 /decoy-log
 COPY --from=builder /build/target/release/trapman-decoys /usr/local/bin/trapman-decoys
 USER 10001:10001
 ENV DECOY_BIND=0.0.0.0

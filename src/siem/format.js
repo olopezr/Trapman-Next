@@ -14,7 +14,7 @@ const unique = (values) => [...new Set(values.filter(Boolean))];
 const optional = (key, value) => (value === undefined || value === null || value === '' ? {} : { [key]: value });
 
 export function toEcs(event) {
-  const techniques = list(event.activity?.techniques), findings = list(event.activity?.findings), mcp = event.activity?.mcp;
+  const techniques = list(event.activity?.techniques), findings = list(event.activity?.findings), mcp = event.activity?.mcp, decoy = event.activity?.decoy;
   const tactics = unique(techniques.map((t) => t.tactic));
   return {
     '@timestamp': event.occurred_at,
@@ -34,7 +34,8 @@ export function toEcs(event) {
       ...optional('trapman_honeytoken_scope', event.activity?.honeytoken_scope),
       ...(findings.length ? { trapman_findings: findings.join(',') } : {}),
       ...(mcp ? { trapman_mcp: [mcp.method, mcp.tool].filter(Boolean).join(' ') } : {})
-    }
+    },
+    ...(decoy ? { network: { protocol: decoy.service }, destination: { port: decoy.port } } : {})
   };
 }
 

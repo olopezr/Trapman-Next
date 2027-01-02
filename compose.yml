@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:9091:9091"
     volumes:
       - trap-data:/data
+      - decoy-log:/decoy-log:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m
@@ -27,6 +28,7 @@ services:
       TRAP_SENSOR_ID: ${TRAP_SENSOR_ID:-local}
       TRAP_MCP: ${TRAP_MCP:-}
       TRAP_COMPACT: ${TRAP_COMPACT:-}
+      TRAP_DECOY_LOG: /decoy-log/decoys.jsonl
     networks: [trapman-isolated]
 
   trapman-decoys:
@@ -45,6 +47,9 @@ services:
       - "127.0.0.1:5353:5353/udp"
     environment:
       DECOY_HOSTNAME: ${DECOY_HOSTNAME:-mail.tarnwick.internal}
+      DECOY_LOG: /decoy-log/decoys.jsonl
+    volumes:
+      - decoy-log:/decoy-log
     logging:
       driver: json-file
       options:
@@ -176,6 +181,7 @@ networks:
   federation-egress:
 
 volumes:
+  decoy-log:
   trap-data:
   siem-state:
   wazuh-state:
