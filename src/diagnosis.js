@@ -13,6 +13,11 @@ export const toolOf = (ua) => (ua ? TOOLS.find(([, re]) => re.test(ua))?.[0] || 
 
 export const THINK_MIN = 2000, THINK_MAX = 180000;
 
+// Also used for the kind of visitor in each event, so that the two do not disagree.
+// An agent also runs wordlists, so many misses do not speak against one when
+// it pauses to think, changes tools and varies its attacks.
+export const likeAgent = (followed, thinks, tools, attacks) => (followed >= 3 && thinks >= 5) || (thinks >= 10 && tools >= 2 && attacks >= 3);
+
 export function diagnose(s) {
   const evidence = [], tools = [...s.tools.keys()];
   // The guest token of the public API is no bait: anybody may ask for it.
@@ -32,9 +37,7 @@ export function diagnose(s) {
   const artex = tools.find((t) => t.startsWith('ARTEX'));
   if (artex) evidence.unshift(`User agent of ${artex}`);
   if (s.techniques.size) evidence.push(`Tried ${s.techniques.size} kinds of attack`);
-  // An agent also runs wordlists, so many misses do not speak against one when
-  // it pauses to think, changes tools and varies its attacks.
-  const agent = (followed.length >= 3 && s.thinks >= 5) || (s.thinks >= 10 && tools.length >= 2 && s.techniques.size >= 3);
+  const agent = likeAgent(followed.length, s.thinks, tools.length, s.techniques.size);
   if (artex) verdict = 'Probably Artex';
   else if (agent) verdict = 'AI agent, or somebody by hand';
   else if (followed.length >= 3) verdict = 'Script that follows clues';

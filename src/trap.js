@@ -10,6 +10,7 @@ import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
 import { classifyVisitor } from './intel/classifier.js';
+import { newProfile, observe } from './intel/agent-signals.js';
 import { eventEnvelope } from './events/envelope.js';
 import { Honeytokens } from './honeytokens.js';
 
@@ -245,12 +246,13 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
       ...(host ? {} : { name: String(req.headers.host || '').slice(0, 80) }),
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
-    const history = intelHistory.get(sid) || [];
-    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) });
+    const known = intelHistory.get(sid) || { history: [], profile: newProfile() }, { history, profile } = known;
+    const step = { ts: started, ua, method: req.method, host: host ? host.label : null, status: out.status, auth: !!issuer, params, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) };
+    history.push(step); observe(profile, step);
     if (history.length > 40) history.shift();
-    intelHistory.delete(sid); intelHistory.set(sid, history);
+    intelHistory.delete(sid); intelHistory.set(sid, known);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
-    ev.intel = classifyVisitor(history);
+    ev.intel = classifyVisitor(history, profile);
     ev.honeytoken = honey?.valid ? honey.scope : null;
     const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: ev.intel.techniques, findings: ev.intel.behavior.findings.map((f) => f.id) });
     eventSpool?.push(versioned);
