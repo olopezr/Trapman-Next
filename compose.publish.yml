@@ -1,0 +1,12 @@
+# The default network of compose.yml is internal: nothing leaves, and Docker publishes none of its
+# ports, so nothing gets in either. Add this file to make the published ports reachable:
+#   docker compose -f compose.yml -f compose.publish.yml up --build
+# The network then is an ordinary bridge without address translation. That keeps the containers off
+# the internet on most hosts, but it is not a firewall: on the machine that runs this, also drop new
+# outbound connections from the subnet below (see README-NEXT.md).
+networks:
+  trapman-isolated: !override
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.name: trapman0
