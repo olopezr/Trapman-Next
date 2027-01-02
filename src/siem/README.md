@@ -8,4 +8,10 @@ Never grant the honeypot runtime arbitrary Internet egress for telemetry deliver
 - `toEcs(event)` maps the versioned event envelope to an ECS-shaped document.
 - `toCef(event)` maps it to a CEF line for syslog-capable collectors.
 
+Both carry the visitor kind, findings, honeytoken scope and a severity from 0 to 10
+(8 a stolen token of the maze, 6 an exploit attempt, 5 credential hunting or guessing, a blocked request
+or an agent, 3 anything else). Each event lists the ATT&CK techniques of its own request; the session view
+adds them up. `npm run attack-layer -- data/events-v1/events.jsonl layer.json` writes an ATT&CK Navigator
+layer with the number of sessions behind each technique.
+
 Do not forward raw request bodies, authorization headers, cookies, or full capture files.
