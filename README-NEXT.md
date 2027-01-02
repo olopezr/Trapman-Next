@@ -60,9 +60,41 @@ sudo iptables -I DOCKER-USER -i trapman0 ! -o trapman0 -m conntrack --ctstate NE
 sudo iptables -I INPUT -i trapman0 -m conntrack --ctstate NEW -j DROP
 ~~~
 
-The example publishes host ports on 127.0.0.1 only. To expose sensors, change the host bindings
-deliberately and enforce an upstream firewall/network segment. Do not expose the dashboard
-(9091) directly to the Internet. Use a VPN or SSH tunnel for remote operator access.
+Host ports are published on 127.0.0.1 only. To expose sensors, say so in your shell or in a `.env`
+file beside compose.yml, with the address to publish on, and enforce an upstream firewall or network
+segment:
+
+| Variable | Opens |
+|---|---|
+| `TRAP_PUBLISH_ADDRESS` | the maze, port 8088. Behind a reverse proxy on the same host, leave it unset |
+| `DECOY_PUBLISH_ADDRESS` | the protocol decoys |
+
+The dashboard (9091) has no such variable: do not expose it to the Internet, and use a VPN or SSH
+tunnel for remote operator access.
+
+The settings of the maze pass to the container the same way, and only when set: `TRAP_DOMAIN`,
+`TRAP_SCHEME`, `TRAP_PUBLIC_PORT`, `TRAP_TRUST_PROXY`, `TRAP_COMPANY`, `TRAP_TOKEN_PREFIX`,
+`TRAP_PROFILE`, `TRAP_PORTAL`, `TRAP_LANGUAGE`, `TRAP_EPOCH`, `TRAP_ALLOW`, `TRAP_RATE`,
+`TRAP_BURST`, `TRAP_MAX_ACTIVE`, `TRAP_DELAY_MS`, `TRAP_MAX_LOG_MB`, `TRAP_CAPTURE`,
+`TRAP_MAX_CAPTURE_MB`, `TRAP_ADAPT` and `TRAP_FIREWALL`. Set `TRAP_TRUST_PROXY=1` only behind a proxy
+that visitors cannot go around: otherwise they choose the address that is recorded for them.
+
+## Decoys and helpers on a server without Docker
+
+On a server that `deploy/setup.sh` has set up, each of these is a step of its own:
+
+~~~bash
+sudo bash /opt/trapman/deploy/decoys.sh            # opens the decoy ports to the Internet
+sudo bash /opt/trapman/deploy/forwarder.sh siem    # or federation, wazuh, blocklist
+~~~
+
+`decoys.sh` builds the decoys with the system's Rust (or takes a program built elsewhere as its
+argument), runs them as their own user, and keeps that user from starting connections with an nftables
+rule. `forwarder.sh` writes `/etc/trapman-<name>.env` on its first run; fill it in, with the variables
+of the sections below, and run it again. The SIEM and federation forwarders may reach only the
+addresses in `TRAP_FORWARD_ALLOW`; the Wazuh and blocklist helpers have no network at all.
+`cross-sensor.js` in `src/intel` is a library that only the tests use: the dashboard shows the
+correlations of the federation collector.
 
 ## Protocol ports and safety model
 
