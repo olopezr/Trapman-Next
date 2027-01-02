@@ -11,7 +11,10 @@ SSH, mail, database or industrial-control server.
   Linux capabilities, no-new-privileges, bounded CPU/memory/PIDs/logs and an internal network.
 - Privacy-minimised trapman.event/v1 JSONL events, bounded queues, rolling byte-cap compaction,
   configurable time retention and an operator dashboard with visitor and ATT&CK summaries.
-- Per-session visitor classification with evidence and confidence. ATT&CK identifiers are
+- Per-session visitor classification with evidence and confidence. Behaviour counts before the
+  user-agent: `agent-or-hands-on` (follows leaked tokens and pauses to read, by the same rule as the
+  dashboard diagnosis), `clue-following-script`, `wordlist-scan`; also `declared-ai-crawler`,
+  `mcp-client`, `automation-or-script`, `interactive-explorer` and `unknown`. ATT&CK identifiers are
   heuristic hypotheses, not proof of compromise, attribution or actor identity.
 - Scoped synthetic honeytokens with CLI issue/inspect and request-time detection. Only the token
   scope is retained in the normalized event; the raw honeytoken is not exported.
