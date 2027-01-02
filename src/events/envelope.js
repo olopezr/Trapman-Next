@@ -19,7 +19,8 @@ export function eventEnvelope(input, now = Date.now()) {
       authenticated_decoy: !!input.auth,
       blocked: !!input.blocked,
       honeytoken_scope: STR(input.honeytoken_scope, 32),
-      techniques: Array.isArray(input.techniques) ? input.techniques.slice(0, 32) : []
+      techniques: Array.isArray(input.techniques) ? input.techniques.slice(0, 32) : [],
+      ...(input.mcp ? { mcp: { method: STR(input.mcp.method, 32), tool: STR(input.mcp.tool, 32) } } : {})
     },
     privacy: { raw_payload_included: false }
   });

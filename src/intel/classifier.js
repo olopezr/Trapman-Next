@@ -10,6 +10,7 @@ export function classifyVisitor(events) {
   const userAgents = list.map((event) => String(event.ua || '')).filter(Boolean);
   const aiCrawler = userAgents.some((ua) => AI_CRAWLER.test(ua));
   const scriptedClient = userAgents.some((ua) => BOT.test(ua));
+  const mcpClient = list.some((event) => event.mcp_method);
   const paths = list.map((event) => String(event.path || ''));
   // Sort valid timestamps before measuring cadence: ingestion order can differ from event time.
   const timestamps = list
@@ -25,6 +26,9 @@ export function classifyVisitor(events) {
   if (aiCrawler) {
     kind = 'declared-ai-crawler'; confidence = 0.96;
     reasons.push('a session user-agent matches a known AI crawler identifier');
+  } else if (mcpClient) {
+    kind = 'mcp-client'; confidence = 0.85;
+    reasons.push('the session spoke the Model Context Protocol to the decoy server');
   } else if (scriptedClient || burst > 0.8) {
     kind = 'automation-or-script'; confidence = scriptedClient ? 0.9 : 0.68;
     reasons.push(scriptedClient ? 'a session user-agent matches a known scripting or scanning client' : 'request cadence is strongly automation-like');
@@ -42,7 +46,8 @@ export function classifyVisitor(events) {
       rapidRequestRatio: Number(burst.toFixed(2)),
       userAgentSamples: userAgents.length,
       matchedAiCrawler: aiCrawler,
-      matchedScriptedClient: scriptedClient
+      matchedScriptedClient: scriptedClient,
+      usedMcp: mcpClient
     }
   };
 }

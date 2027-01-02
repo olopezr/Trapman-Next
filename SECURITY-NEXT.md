@@ -42,6 +42,7 @@ proxy, shell, real database, mail relay or industrial-control system.
 | Component | Current delivery | Security boundary / limitation |
 |---|---|---|
 | HTTP deception engine | Existing deterministic synthetic network and service world | Low-interaction only; no real backend |
+| Decoy MCP server | Optional (`TRAP_MCP=1`): discovery, handshake and two read-only tools over synthetic data | No execution, outbound requests or resources; tool arguments are not stored in events |
 | Protocol decoys | Rust worker-pool sidecar: SSH banner, SMTP, IMAP greeting/capability/logout, MySQL banner, Modbus exception, PostgreSQL startup error, Redis PING/INFO and DNS NXDOMAIN | Fixed workers and bounded queue; no auth, SQL, shell, mail relay or industrial writes |
 | Event pipeline | trapman.event/v1, local JSONL spool, bounded queue, rolling byte cap and age retention | Source IP and user agent remain personal data; raw body excluded unless separate capture is enabled |
 | Dashboard | Event, visitor and ATT&CK hypothesis counters; bounded incident register with an authenticated JSON API | No SIEM and no incident UI; one shared token, not role-based access control; decisions are recorded, never executed |

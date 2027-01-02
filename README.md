@@ -259,6 +259,15 @@ scroll to zoom. Every visited host counts, and twelve pages are kept for each.
 after a pause of a minute or more. Earlier runs and the total stay selectable. The log is only added to: a run
 is one extra line in it. A visitor keeps its depth, since that is its place in the maze.
 
+## Decoy MCP server
+
+`TRAP_MCP=1` adds a Model Context Protocol server at `api.<domain>/mcp`, named on the developer page. It speaks the
+stateless 2026-07-28 protocol (`server/discover`) and the `initialize` handshake of the versions before it. Anyone can
+list its two tools; calling one needs a token, such as the guest token of the API. `list_integrations` names internal
+systems and `get_connector` hands out a read token for one of them, which leads on into the maze like any other clue.
+Arguments pick from a fixed list; nothing is run or fetched. Such a session is classified as `mcp-client`, and the
+event keeps the method and tool name, never the arguments.
+
 ## Incident response
 
 The authenticated dashboard exposes a bounded, persistent incident register. It is intentionally an analyst workflow, not an autonomous containment system.
@@ -287,6 +296,7 @@ Every state change and decision is persisted with an audit entry. The store is k
 | `TRAP_ADAPT` | | `1` lets the maze follow its visitors |
 | `TRAP_COMPACT` | | `1` makes the company the size of a real one, see [above](#a-company-of-real-size) |
 | `TRAP_FIREWALL` | | `1` blocks an obvious attack now and then |
+| `TRAP_MCP` | | `1` adds a decoy MCP server for AI agents, see [below](#decoy-mcp-server) |
 | `TRAP_MAX_CAPTURE_MB` | `2000` | At this size the full capture stops; the dashboard says so |
 | `TRAP_TRUST_PROXY` | | `1` takes the client from the last `X-Forwarded-For` entry. Only behind your own proxy |
 | `TRAP_EPOCH` | `2026-12-20` | Newest date in the maze, a real day written like this one. Move it now and then so that it does not look abandoned |
