@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IncidentStore } from '../src/incidents/store.js';
 import { createDashboard } from '../src/dashboard.js';
+import { startApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
 
 async function storeFixture(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'trapman-incidents-'));
@@ -98,4 +100,67 @@ test('incident endpoints require authentication and same-origin JSON posts', asy
     body: JSON.stringify({ title: 'No', summary: 'No' }), signal: AbortSignal.timeout(10000)
   });
   assert.equal(csrf.status, 403);
+});
+
+test('the largest allowed incident fits through the API, a larger body is refused', async (t) => {
+  const { store } = await storeFixture(t);
+  const { post } = await dashboardFixture(t, { store });
+  const largest = await post('/api/incidents', { title: 't'.repeat(160), summary: 's'.repeat(2000), evidence_ids: Array.from({ length: 100 }, (_, i) => String(i).padStart(128, 'e')) });
+  assert.equal(largest.status, 201);
+  const note = await post(`/api/incidents/${(await largest.json()).id}/decisions`, { note: 'n'.repeat(2000) });
+  assert.equal(note.status, 200);
+  const huge = await post('/api/incidents', { title: 'x', summary: 'x'.repeat(200_000) });
+  assert.equal(huge.status, 413);
+  assert.equal(store.list().length, 1);
+});
+
+test('bad input gets a client error and a readable message', async (t) => {
+  const { store } = await storeFixture(t);
+  const { base, post } = await dashboardFixture(t, { store });
+  const empty = await post('/api/incidents', null);
+  assert.equal(empty.status, 400);
+  assert.match((await empty.json()).error, /JSON object/);
+  assert.equal((await post(`/api/incidents/${'0'.repeat(36)}/decisions`, { note: 'x' })).status, 404);
+  for (const limit of ['abc', '1.5', '-3', '9999']) {
+    const listed = await fetch(`${base}/api/incidents?limit=${limit}`, { headers: { connection: 'close' }, signal: AbortSignal.timeout(10000) });
+    assert.equal(listed.status, 200, limit);
+  }
+});
+
+test('a failed write changes nothing and is not shown to the client', async (t) => {
+  const { dir, store } = await storeFixture(t);
+  const created = await store.create({ title: 'Kept', summary: 's' });
+  const { post } = await dashboardFixture(t, { store });
+  t.mock.method(console, 'error', () => {});
+  store.dir = join(dir, 'missing');
+  const failedCreate = await post('/api/incidents', { title: 'Ghost', summary: 's' });
+  assert.equal(failedCreate.status, 500);
+  assert.doesNotMatch(await failedCreate.text(), /ENOENT|trapman-incidents/);
+  await assert.rejects(store.transition(created.id, 'investigating', 'n'), /ENOENT/);
+  await assert.rejects(store.decide(created.id, { note: 'n' }), /ENOENT/);
+  assert.deepEqual(store.list(), [created]);
+});
+
+test('a stored incident without timestamps is refused at load', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'trapman-incidents-times-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const incident = { id: '0'.repeat(36), title: 't', summary: 's', state: 'open', severity: 'low', evidence_ids: [], decisions: [], audit: [] };
+  await writeFile(join(dir, 'incidents-v1.json'), JSON.stringify({ schema: 'trapman.incidents/v1', incidents: [incident] }));
+  await assert.rejects(new IncidentStore({ dir }).load(), /invalid incident/);
+});
+
+test('an unreadable register switches itself off and leaves the honeypot running', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'trapman-incidents-app-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'incidents', 'incidents-v1.json');
+  await mkdir(join(dir, 'incidents'));
+  await writeFile(file, 'not json');
+  t.mock.method(console, 'error', () => {});
+  const app = await startApp(loadConfig({ TRAP_DATA_DIR: dir, TRAP_PORT: '0', DASH_PORT: '0' }), 's'.repeat(64));
+  t.after(() => app.close());
+  const token = app.access.issue();
+  const cookie = app.access.login(token).split(';')[0];
+  const listed = await fetch(`http://127.0.0.1:${app.dashPort}/api/incidents`, { headers: { cookie, connection: 'close' }, signal: AbortSignal.timeout(10000) });
+  assert.equal(listed.status, 503);
+  assert.equal(await readFile(file, 'utf8'), 'not json');
 });

@@ -44,7 +44,7 @@ proxy, shell, real database, mail relay or industrial-control system.
 | HTTP deception engine | Existing deterministic synthetic network and service world | Low-interaction only; no real backend |
 | Protocol decoys | Rust worker-pool sidecar: SSH banner, SMTP, IMAP greeting/capability/logout, MySQL banner, Modbus exception, PostgreSQL startup error, Redis PING/INFO and DNS NXDOMAIN | Fixed workers and bounded queue; no auth, SQL, shell, mail relay or industrial writes |
 | Event pipeline | trapman.event/v1, local JSONL spool, bounded queue, rolling byte cap and age retention | Source IP and user agent remain personal data; raw body excluded unless separate capture is enabled |
-| Dashboard | Event, visitor and ATT&CK hypothesis counters | Does not provide a full SIEM, investigation case-management or cross-sensor timeline UI |
+| Dashboard | Event, visitor and ATT&CK hypothesis counters; bounded incident register with an authenticated JSON API | No SIEM and no incident UI; one shared token, not role-based access control; decisions are recorded, never executed |
 | Intelligence | Per-session classification, evidence/confidence and initial ATT&CK mapping | Heuristic signals only; not actor attribution or proof of compromise |
 | Honeytokens | Scoped HMAC-protected synthetic tokens, CLI issuance/inspection and request-time detection | Token scope is retained; raw token is not emitted in normalized event |
 | Federation | Sender, signed batches, per-sensor HMAC keys, durable replay store, freshness validation and persistent HMAC-based cross-sensor correlation | Collector is HTTP; deploy behind a TLS/mTLS reverse proxy for remote sensors; key provisioning/rotation remains operator-managed |

@@ -13,6 +13,17 @@ const SEVERITIES = new Set(['low', 'moderate', 'high', 'critical']);
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
 const clean = (value) => value.trim();
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const time = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+// A refusal the analyst can act on. Anything else, such as a failed write, is a fault of the server.
+export class IncidentError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = 'IncidentError';
+    this.status = status;
+  }
+}
 
 export class IncidentStore {
   constructor({ dir, maxIncidents = 500, maxAuditEntries = 200, now = () => new Date() } = {}) {
@@ -40,12 +51,14 @@ export class IncidentStore {
     }
     const ids = new Set();
     for (const incident of value.incidents) {
-      if (!incident || !/^[0-9a-f-]{36}$/.test(incident.id) || ids.has(incident.id) ||
+      if (!object(incident) || !/^[0-9a-f-]{36}$/.test(incident.id) || ids.has(incident.id) ||
+          !time(incident.created_at) || !time(incident.updated_at) ||
           !text(incident.title, 160) || !text(incident.summary, 2000) ||
           !STATES.has(incident.state) || !SEVERITIES.has(incident.severity) ||
           !Array.isArray(incident.evidence_ids) || incident.evidence_ids.length > 100 ||
           !Array.isArray(incident.decisions) || incident.decisions.length > this.maxAuditEntries ||
-          !Array.isArray(incident.audit) || incident.audit.length > this.maxAuditEntries) {
+          !Array.isArray(incident.audit) || incident.audit.length > this.maxAuditEntries ||
+          ![...incident.decisions, ...incident.audit].every((entry) => object(entry) && time(entry.at))) {
         throw new Error('incident store contains an invalid incident');
       }
       ids.add(incident.id);
@@ -74,10 +87,10 @@ export class IncidentStore {
     return date.toISOString();
   }
 
-  async persist() {
+  async persist(state = this.state) {
     const temp = join(this.dir, '.incidents-' + randomUUID() + '.tmp');
     try {
-      await writeFile(temp, JSON.stringify(this.state) + '\n', { mode: 0o600, flag: 'wx' });
+      await writeFile(temp, JSON.stringify(state) + '\n', { mode: 0o600, flag: 'wx' });
       await chmod(temp, 0o600);
       await rename(temp, this.file);
       await chmod(this.file, 0o600);
@@ -87,6 +100,25 @@ export class IncidentStore {
     }
   }
 
+  // Changes are made on a copy and count only once they are on disk.
+  async update(id, change) {
+    return this.exclusive(async () => {
+      const index = this.state.incidents.findIndex((item) => item.id === id);
+      if (index < 0) throw new IncidentError('incident not found', 404);
+      const incident = clone(this.state.incidents[index]);
+      change(incident);
+      const next = { ...this.state, incidents: this.state.incidents.with(index, incident) };
+      await this.persist(next);
+      this.state = next;
+      return clone(incident);
+    });
+  }
+
+  appendDecision(incident, decision) {
+    incident.decisions.push(decision);
+    if (incident.decisions.length > this.maxAuditEntries) incident.decisions.splice(0, incident.decisions.length - this.maxAuditEntries);
+  }
+
   appendAudit(incident, action, details) {
     incident.audit.push({ at: this.timestamp(), action, details });
     if (incident.audit.length > this.maxAuditEntries) incident.audit.splice(0, incident.audit.length - this.maxAuditEntries);
@@ -94,20 +126,21 @@ export class IncidentStore {
   }
 
   list({ limit = 100, state } = {}) {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('limit must be from 1 to 500');
-    if (state !== undefined && !STATES.has(state)) throw new Error('invalid incident state');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new IncidentError('limit must be from 1 to 500');
+    if (state !== undefined && !STATES.has(state)) throw new IncidentError('invalid incident state');
     return clone(this.state.incidents.filter((item) => !state || item.state === state)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, limit));
   }
 
   async create(input = {}) {
     return this.exclusive(async () => {
-      if (!text(input.title, 160) || !text(input.summary, 2000)) throw new Error('title and summary are required (160/2000 characters max)');
+      if (!object(input)) throw new IncidentError('a JSON object is required');
+      if (!text(input.title, 160) || !text(input.summary, 2000)) throw new IncidentError('title and summary are required (160/2000 characters max)');
       const severity = input.severity ?? 'moderate';
-      if (!SEVERITIES.has(severity)) throw new Error('invalid incident severity');
+      if (!SEVERITIES.has(severity)) throw new IncidentError('invalid incident severity');
       const evidence = input.evidence_ids ?? [];
-      if (!Array.isArray(evidence) || evidence.length > 100 || evidence.some((id) => !text(id, 128))) throw new Error('evidence_ids must contain at most 100 non-empty IDs');
-      if (this.state.incidents.length >= this.maxIncidents) throw new Error('incident capacity reached');
+      if (!Array.isArray(evidence) || evidence.length > 100 || evidence.some((id) => !text(id, 128))) throw new IncidentError('evidence_ids must contain at most 100 non-empty IDs');
+      if (this.state.incidents.length >= this.maxIncidents) throw new IncidentError('incident capacity reached', 409);
       const at = this.timestamp();
       const incident = {
         id: randomUUID(), title: clean(input.title), summary: clean(input.summary),
@@ -115,41 +148,31 @@ export class IncidentStore {
         decisions: [], created_at: at, updated_at: at,
         audit: [{ at, action: 'incident.created', details: { state: 'open', severity } }]
       };
-      this.state.incidents.push(incident);
-      await this.persist();
+      const next = { ...this.state, incidents: [...this.state.incidents, incident] };
+      await this.persist(next);
+      this.state = next;
       return clone(incident);
     });
   }
 
   async transition(id, nextState, note) {
-    return this.exclusive(async () => {
-      const incident = this.state.incidents.find((item) => item.id === id);
-      if (!incident) throw new Error('incident not found');
-      if (!STATES.has(nextState) || !TRANSITIONS[incident.state].has(nextState)) throw new Error('invalid incident state transition');
-      if (!text(note, 2000)) throw new Error('a decision note is required (2000 characters max)');
+    return this.update(id, (incident) => {
+      if (!STATES.has(nextState) || !TRANSITIONS[incident.state].has(nextState)) throw new IncidentError('invalid incident state transition');
+      if (!text(note, 2000)) throw new IncidentError('a decision note is required (2000 characters max)');
       const previous = incident.state;
       incident.state = nextState;
-      incident.decisions.push({ at: this.timestamp(), kind: 'state-transition', from: previous, to: nextState, note: clean(note) });
-      if (incident.decisions.length > this.maxAuditEntries) incident.decisions.splice(0, incident.decisions.length - this.maxAuditEntries);
+      this.appendDecision(incident, { at: this.timestamp(), kind: 'state-transition', from: previous, to: nextState, note: clean(note) });
       this.appendAudit(incident, 'incident.state-changed', { from: previous, to: nextState, note: clean(note) });
-      await this.persist();
-      return clone(incident);
     });
   }
 
   async decide(id, input = {}) {
-    return this.exclusive(async () => {
-      const incident = this.state.incidents.find((item) => item.id === id);
-      if (!incident) throw new Error('incident not found');
-      if (!text(input.note, 2000)) throw new Error('a decision note is required (2000 characters max)');
+    return this.update(id, (incident) => {
+      if (!object(input) || !text(input.note, 2000)) throw new IncidentError('a decision note is required (2000 characters max)');
       const kind = input.kind ?? 'analyst-note';
-      if (!['analyst-note', 'containment-approved', 'containment-rejected', 'closure-approved'].includes(kind)) throw new Error('unsupported decision kind');
-      const decision = { at: this.timestamp(), kind, note: clean(input.note), approved_action: null };
-      incident.decisions.push(decision);
-      if (incident.decisions.length > this.maxAuditEntries) incident.decisions.splice(0, incident.decisions.length - this.maxAuditEntries);
+      if (!['analyst-note', 'containment-approved', 'containment-rejected', 'closure-approved'].includes(kind)) throw new IncidentError('unsupported decision kind');
+      this.appendDecision(incident, { at: this.timestamp(), kind, note: clean(input.note), approved_action: null });
       this.appendAudit(incident, 'incident.decision-recorded', { kind, note: clean(input.note) });
-      await this.persist();
-      return clone(incident);
     });
   }
 }

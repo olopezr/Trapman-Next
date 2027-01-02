@@ -37,7 +37,9 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   await capture.load({ version: VERSION, node: process.version, domain: cfg.domain, epoch: cfg.epoch });
   const trap = createTrap({ cfg, world, handle: makeServices(world, adapt), telemetry, capture, eventSpool, honeytokens: new Honeytokens(secret), adapt, firewall: new Firewall({ world, on: cfg.firewall }) });
   const access = new Access(persist ? cfg.dataDir : null);
-  const incidentStore = persist ? await new IncidentStore({ dir: cfg.dataDir }).load() : null;
+  // A register that cannot be read is left untouched and switched off: it must not take the maze down.
+  const incidentStore = persist ? await new IncidentStore({ dir: join(cfg.dataDir, 'incidents') }).load()
+    .catch((e) => { console.error(`Incident register not loaded: ${e.message}`); return null; }) : null;
   const dash = createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
   const port = await listen(trap, cfg.port, cfg.host);
   const dashPort = await listen(dash, cfg.dashPort, cfg.dashHost);
