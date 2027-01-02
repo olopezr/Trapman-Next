@@ -68,7 +68,7 @@ test('cross-sensor view groups pseudonymous evidence without exposing source add
 });
 
 test('authenticated correlation endpoint returns bounded grouped evidence', async (t) => {
-  const base = await fixture(t, { content: [correlated('a', 'edge-a', 's-a', 1000), correlated('b', 'edge-b', 's-b', 2000)].join('\\n') + '\\n' });
+  const base = await fixture(t, { content: [correlated('a', 'edge-a', 's-a', 1000), correlated('b', 'edge-b', 's-b', 2000)].join('\n') + '\n' });
   const response = await fetch(base + '/api/correlations?limit=10', { signal: AbortSignal.timeout(10000), headers: { connection: 'close' } });
   assert.equal(response.status, 200);
   const result = await response.json();
