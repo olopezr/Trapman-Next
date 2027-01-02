@@ -4,7 +4,8 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8088:8088"
+      # Loopback unless you say otherwise. Behind a reverse proxy on this machine, leave it so.
+      - "${TRAP_PUBLISH_ADDRESS:-127.0.0.1}:8088:8088"
       - "127.0.0.1:9091:9091"
     volumes:
       - trap-data:/data
@@ -29,6 +30,27 @@ services:
       TRAP_MCP: ${TRAP_MCP:-}
       TRAP_COMPACT: ${TRAP_COMPACT:-}
       TRAP_DECOY_LOG: /decoy-log/decoys.jsonl
+      # Passed on only when set, in your shell or in .env: otherwise the app keeps its default.
+      TRAP_DOMAIN:
+      TRAP_SCHEME:
+      TRAP_PUBLIC_PORT:
+      TRAP_TRUST_PROXY:
+      TRAP_COMPANY:
+      TRAP_TOKEN_PREFIX:
+      TRAP_PROFILE:
+      TRAP_PORTAL:
+      TRAP_LANGUAGE:
+      TRAP_EPOCH:
+      TRAP_ALLOW:
+      TRAP_RATE:
+      TRAP_BURST:
+      TRAP_MAX_ACTIVE:
+      TRAP_DELAY_MS:
+      TRAP_MAX_LOG_MB:
+      TRAP_CAPTURE:
+      TRAP_MAX_CAPTURE_MB:
+      TRAP_ADAPT:
+      TRAP_FIREWALL:
     networks: [trapman-isolated]
 
   trapman-decoys:
@@ -37,14 +59,14 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "127.0.0.1:2222:2222"
-      - "127.0.0.1:2525:2525"
-      - "127.0.0.1:1143:1143"
-      - "127.0.0.1:13306:13306"
-      - "127.0.0.1:1502:1502"
-      - "127.0.0.1:25432:25432"
-      - "127.0.0.1:26379:26379"
-      - "127.0.0.1:5353:5353/udp"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:2222:2222"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:2525:2525"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:1143:1143"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:13306:13306"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:1502:1502"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:25432:25432"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:26379:26379"
+      - "${DECOY_PUBLISH_ADDRESS:-127.0.0.1}:5353:5353/udp"
     environment:
       DECOY_HOSTNAME: ${DECOY_HOSTNAME:-mail.tarnwick.internal}
       DECOY_LOG: /decoy-log/decoys.jsonl
