@@ -110,6 +110,20 @@ function renderInvestigationTimeline(data) {
   box.replaceChildren(...(sessions.length ? sessions : [el('p', { className: 'muted', textContent: 'No valid session events in this snapshot.' })]));
 }
 
+function renderCrossSensorView(data) {
+  const box = $('correlations');
+  if (!data) { box.replaceChildren(el('p', { className: 'muted', textContent: 'No persistent event spool is available yet.' })); return; }
+  const s = data.summary || {};
+  $('correlation-status').textContent = `${s.groups || 0} groups from ${s.correlated_events || 0} correlated events; ${s.ignored_events || 0} events without usable correlation metadata. Fingerprints are pseudonymous and may merge shared egress; this is not attribution.`;
+  const items = (data.investigations || []).map((g) => el('section', { className: 'investigation-session' },
+    el('h3', { textContent: `${g.group_id} · ${g.sensor_count} sensors · ${g.session_count} sessions` }),
+    el('p', { className: 'muted', textContent: `${g.event_count} events · ${g.first_seen ? new Date(g.first_seen).toLocaleString('en-GB') : 'time unknown'} — ${g.last_seen ? new Date(g.last_seen).toLocaleString('en-GB') : 'time unknown'}` }),
+    el('p', { textContent: `Sensors: ${g.sensors.join(', ') || 'unknown'}` }),
+    el('p', { textContent: `ATT&CK evidence: ${g.evidence.join(', ') || 'none recorded'}` }),
+    el('p', { className: 'muted', textContent: `Sample event IDs: ${g.event_ids.join(', ') || 'none'}` })));
+  box.replaceChildren(...(items.length ? items : [el('p', { className: 'muted', textContent: 'No cross-sensor correlation metadata in this snapshot.' })]));
+}
+
 function renderNetworks(data) {
   $('nodata').hidden = data.originData;
   $('networks').replaceChildren(...data.networks.map((n) => el('tr', {},
@@ -219,6 +233,14 @@ function renderRuns(data) {
   if (document.activeElement !== box) box.value = run;
   $('scope').textContent = run === 'all' || runs.length < 2 ? 'Learned, all runs' : 'Learned in this run';
 }
+$('load-correlations').onclick = async () => {
+  const button = $('load-correlations'); button.disabled = true;
+  $('correlation-status').textContent = 'Loading bounded correlation snapshot…';
+  try { renderCrossSensorView(await get('/api/correlations?limit=5000')); }
+  catch (error) { $('correlation-status').textContent = `Could not load cross-sensor investigations: ${error.message}`; }
+  finally { button.disabled = false; }
+};
+
 $('run').onchange = () => { run = $('run').value; refresh(); };
 $('new').onclick = () => {
   $('from').replaceChildren(el('option', { value: '', textContent: 'Now' }), ...pauses.map((p) => el('option', { value: p.from, textContent: `${clock(p.from)}, when ${address(p.ip)} returned after ${span(p.quiet)}` })));
