@@ -112,7 +112,7 @@ test('response plan priorities and output count are deterministic and bounded', 
 });
 
 test('authenticated response-plan endpoint exposes no raw source addresses', async (t) => {
-  const base = await fixture(t, { content: [correlated('a', 'edge-a', 's-a', 1000), correlated('b', 'edge-b', 's-b', 2000), correlated('c', 'edge-c', 's-c', 3000)].join('\\n') + '\\n' });
+  const base = await fixture(t, { content: [correlated('a', 'edge-a', 's-a', 1000), correlated('b', 'edge-b', 's-b', 2000), correlated('c', 'edge-c', 's-c', 3000)].join('\n') + '\n' });
   const response = await fetch(base + '/api/response-plans?limit=10', { signal: AbortSignal.timeout(10000), headers: { connection: 'close' } });
   assert.equal(response.status, 200);
   const body = await response.text();
