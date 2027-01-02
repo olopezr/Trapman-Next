@@ -84,7 +84,7 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
       const requested = Number(url.searchParams.get('limit') || 5000);
       const limit = Number.isFinite(requested) ? Math.max(1, Math.min(100000, Math.floor(requested))) : 5000;
       readFile(eventSpool.file, 'utf8').then((raw) => {
-        const lines = raw.split('\\n').filter(Boolean).slice(-limit);
+        const lines = raw.split(/\r?\n/).filter(Boolean).slice(-limit);
         const events = [];
         for (const line of lines) { try { events.push(JSON.parse(line)); } catch { /* malformed lines are ignored */ } }
         send(200, 'application/json', JSON.stringify(buildCrossSensorView(events, { maxEvents: limit, maxGroups: 100 })));
