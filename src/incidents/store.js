@@ -102,12 +102,12 @@ export class IncidentStore {
 
   async create(input = {}) {
     return this.exclusive(async () => {
-      if (this.state.incidents.length >= this.maxIncidents) throw new Error('incident capacity reached');
       if (!text(input.title, 160) || !text(input.summary, 2000)) throw new Error('title and summary are required (160/2000 characters max)');
       const severity = input.severity ?? 'moderate';
       if (!SEVERITIES.has(severity)) throw new Error('invalid incident severity');
       const evidence = input.evidence_ids ?? [];
       if (!Array.isArray(evidence) || evidence.length > 100 || evidence.some((id) => !text(id, 128))) throw new Error('evidence_ids must contain at most 100 non-empty IDs');
+      if (this.state.incidents.length >= this.maxIncidents) throw new Error('incident capacity reached');
       const at = this.timestamp();
       const incident = {
         id: randomUUID(), title: clean(input.title), summary: clean(input.summary),
