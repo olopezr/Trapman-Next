@@ -21,7 +21,7 @@ export function buildInvestigationResponsePlans(investigations, { maxPlans = 100
     }
     if (sessions > 1) rationale.push('More than one sensor/session context is represented.');
     if (!item.first_seen || !item.last_seen) rationale.push('One or more event timestamps are unavailable.');
-    const evidence = [...new Set((Array.isArray(item.evidence) ? item.evidence : []).filter((x) => typeof x === 'string' && /^[A-Z][0-9]{4}(?:\.[0-9]{3})?$/.test(x))].sort().slice(0, 40);
+    const evidence = [...new Set((Array.isArray(item.evidence) ? item.evidence : []).filter((x) => typeof x === 'string' && /^[A-Z][0-9]{4}(?:\.[0-9]{3})?$/.test(x)))].sort().slice(0, 40);
     const actions = [
       'Validate sensor clocks and compare the underlying event timelines.',
       'Check whether sensors share NAT, VPN, proxy or other egress infrastructure.',
