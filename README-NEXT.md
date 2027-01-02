@@ -7,7 +7,7 @@ SSH, mail, database or industrial-control server.
 
 ## What is included
 
-- Node.js 24 runtime and hardened Docker defaults: non-root, read-only root filesystem, dropped
+- Node.js 26 runtime and hardened Docker defaults: non-root, read-only root filesystem, dropped
   Linux capabilities, no-new-privileges, bounded CPU/memory/PIDs/logs and an internal network.
 - Privacy-minimised trapman.event/v1 JSONL events, bounded queues, rolling byte-cap compaction,
   configurable time retention and an operator dashboard with visitor and ATT&CK summaries.
@@ -27,7 +27,7 @@ SSH, mail, database or industrial-control server.
 
 ## Requirements and local development
 
-- Node.js 24.x for the application, scripts and tests.
+- Node.js 26.x for the application, scripts and tests.
 - Rust stable for the protocol sidecar.
 - Docker Engine with Docker Compose v2 for container builds.
 

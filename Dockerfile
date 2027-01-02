@@ -1,4 +1,4 @@
-FROM node:24-alpine
+FROM node:26-alpine
 
 ENV NODE_ENV=production \
     TRAP_HOST=0.0.0.0 \
