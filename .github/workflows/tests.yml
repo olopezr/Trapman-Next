@@ -49,18 +49,30 @@ jobs:
         run: docker compose --profile siem --profile federation --profile wazuh config --quiet
       - name: Build all container profiles
         run: docker compose --profile siem --profile federation --profile wazuh build
-      - name: A decoy connection reaches the event log
+      - name: Ports of the internal network (for the record)
         run: |
           docker compose up -d trapman trapman-decoys
+          sleep 5
+          docker compose ps --format '{{.Service}} {{.Ports}}'
+          curl -s -m 5 -o /dev/null -w 'maze %{http_code}\n' -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/ || echo 'maze not reachable'
+          docker compose down -v
+      - name: With compose.publish.yml a decoy connection reaches the event log, and nothing gets out
+        run: |
+          compose() { docker compose -f compose.yml -f compose.publish.yml "$@"; }
+          compose up -d trapman trapman-decoys
           for i in $(seq 1 30); do
-            printf 'PING\r\nQUIT\r\n' | timeout 3 nc 127.0.0.1 26379 | grep -q NOAUTH && break
+            curl -s -m 3 -o /dev/null -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/ && break
             sleep 1
           done
-          for i in $(seq 1 30); do
-            # The first line may come before the web side looks, so connect again.
+          curl -sf -m 5 -o /dev/null -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/
+          found=
+          for i in $(seq 1 20); do
             printf 'PING\r\nQUIT\r\n' | timeout 3 nc 127.0.0.1 26379 >/dev/null || true
             sleep 3
-            docker compose exec -T trapman grep -q '"kind":"protocol-probe"' /data/events-v1/events.jsonl && exit 0
+            if compose exec -T trapman grep -qs '"kind":"protocol-probe"' /data/events-v1/events.jsonl; then found=1; break; fi
           done
-          docker compose logs --tail 50
-          exit 1
+          [ -n "$found" ] || { compose logs --tail 50; exit 1; }
+          if compose exec -T trapman node -e "fetch('https://github.com',{signal:AbortSignal.timeout(8000)}).then(()=>process.exit(0),()=>process.exit(1))"; then
+            echo 'the container reached the internet'; exit 1
+          fi
+          compose down -v
