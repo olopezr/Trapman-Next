@@ -25,7 +25,7 @@ export function createDashboard({ access, telemetry, capture, eventSpool, incide
     try { url = new URL(req.url, 'http://x'); } catch { return send(400, 'text/plain', 'Bad request\n'); }
     const path = url.pathname, run = url.searchParams.get('run') ?? ''; // '' is the newest run
     const json = (body) => (body ? send(200, 'application/json', JSON.stringify(body)) : send(404, 'text/plain', 'Not found\n'));
-    const known = access.allows(req.headers.cookie), incidentPost = req.method === 'POST' && (/^\\/api\\/incidents$/.test(path) || /^\\/api\\/incidents\\/[0-9a-f-]{36}\\/(state|decisions)$/.test(path)), post = req.method === 'POST' && (['/login', '/logout', '/api/runs'].includes(path) || incidentPost);
+    const known = access.allows(req.headers.cookie), incidentPost = req.method === 'POST' && (/^\/api\/incidents$/.test(path) || /^\/api\/incidents\/[0-9a-f-]{36}\/(state|decisions)$/.test(path)), post = req.method === 'POST' && (['/login', '/logout', '/api/runs'].includes(path) || incidentPost);
     // Only from this page itself: another site cannot send this pair unasked.
     if (post && (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json')) return send(403, 'text/plain', 'Use the dashboard\n');
     const body = (done) => {
@@ -48,21 +48,15 @@ export function createDashboard({ access, telemetry, capture, eventSpool, incide
       return send(401, 'text/plain', 'Sign in first\n');
     }
     if (post && path === '/logout') return send(204, 'text/plain', undefined, { 'Set-Cookie': access.logout() });
-    if (post) {
-      body(async (text) => {
-        try { send(200, 'application/json', JSON.stringify(await telemetry.startRun(JSON.parse(text)))); } catch (e) { send(409, 'text/plain', e.message); }
-      });
-      return undefined;
-    }
     if (incidentPost) {
-      if (!incidentStore) return send(503, 'text/plain', 'Incident response is unavailable\\n');
+      if (!incidentStore) return send(503, 'text/plain', 'Incident response is unavailable\n');
       body(async (text) => {
         let input;
-        try { input = JSON.parse(text); } catch { return send(400, 'text/plain', 'Invalid JSON\\n'); }
+        try { input = JSON.parse(text); } catch { return send(400, 'text/plain', 'Invalid JSON\n'); }
         try {
           if (path === '/api/incidents') return send(201, 'application/json', JSON.stringify(await incidentStore.create(input)));
-          const match = /^\\/api\\/incidents\\/([0-9a-f-]{36})\\/(state|decisions)$/.exec(path);
-          if (!match) return send(404, 'text/plain', 'Not found\\n');
+          const match = /^\/api\/incidents\/([0-9a-f-]{36})\/(state|decisions)$/.exec(path);
+          if (!match) return send(404, 'text/plain', 'Not found\n');
           const result = match[2] === 'state'
             ? await incidentStore.transition(match[1], input.state, input.note)
             : await incidentStore.decide(match[1], input);
@@ -71,6 +65,12 @@ export function createDashboard({ access, telemetry, capture, eventSpool, incide
           const status = /not found/.test(error.message) ? 404 : /capacity reached/.test(error.message) ? 409 : 400;
           return send(status, 'application/json', JSON.stringify({ error: error.message }));
         }
+      });
+      return undefined;
+    }
+    if (post) {
+      body(async (text) => {
+        try { send(200, 'application/json', JSON.stringify(await telemetry.startRun(JSON.parse(text)))); } catch (e) { send(409, 'text/plain', e.message); }
       });
       return undefined;
     }
