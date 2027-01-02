@@ -16,8 +16,8 @@ SSH, mail, database or industrial-control server.
 - Scoped synthetic honeytokens with CLI issue/inspect and request-time detection. Only the token
   scope is retained in the normalized event; the raw honeytoken is not exported.
 - Rust low-interaction protocol decoys with a fixed worker pool and bounded connection queue:
-  SSH banner, SMTP, IMAP greeting/capability/logout, MySQL protocol-10 banner, Modbus/TCP
-  exception-only response, PostgreSQL startup error, Redis PING/INFO and DNS NXDOMAIN.
+  SSH, SMTP, IMAP, MySQL, Modbus/TCP, PostgreSQL, Redis and DNS, each refusing like an ordinary server
+  and logging the probes (see protocol-emulators/README.md).
 - HMAC-signed sensor federation with a sender, per-sensor key support, durable replay state,
   timestamp validation and HMAC-based cross-sensor correlation that does not persist source IPs.
 - SIEM/SOAR output adapters for ECS, CEF, Elasticsearch/OpenSearch bulk, Splunk HEC, Microsoft
@@ -55,14 +55,14 @@ deliberately and enforce an upstream firewall/network segment. Do not expose the
 
 | Port | Decoy | Deliberately unsupported |
 |---:|---|---|
-| 2222/TCP | SSH identification banner | Key exchange, authentication, shell, SFTP, forwarding |
-| 2525/TCP | SMTP greeting, one EHLO/HELO and QUIT | AUTH, DATA, delivery, relay |
-| 1143/TCP | IMAP greeting, CAPABILITY and LOGOUT | LOGIN, AUTH, mailbox/message access |
-| 13306/TCP | MySQL protocol-10 greeting | Authentication, SQL, database |
+| 2222/TCP | SSH banner and algorithm list | Key exchange, authentication, shell, SFTP, forwarding |
+| 2525/TCP | SMTP session that refuses relay and DATA | AUTH, delivery, relay |
+| 1143/TCP | IMAP session where every login fails | Mailbox/message access |
+| 13306/TCP | MySQL greeting and "access denied" | SQL, database |
 | 1502/TCP | Modbus/TCP exception response | Register reads/writes and device control |
-| 25432/TCP | PostgreSQL startup ErrorResponse | Authentication, SQL parser, database |
-| 26379/TCP | Redis PING/INFO | GET/SET, scripts, modules, replication |
-| 5353/UDP | DNS NXDOMAIN | Recursive resolution, zones, forwarding |
+| 25432/TCP | PostgreSQL password request and refusal | SQL parser, database |
+| 26379/TCP | Redis that requires a password | Data, scripts, modules, replication |
+| 5353/UDP | DNS REFUSED | Recursive resolution, zones, forwarding |
 
 The emulators do not execute commands, authenticate real accounts, relay mail, run queries, write
 industrial registers or proxy traffic. The TCP listeners use fixed worker pools and bounded
@@ -323,4 +323,4 @@ Classifier cadence analysis uses valid event timestamps sorted by event time rat
 
 ### Explainable session-sequence findings
 
-Each session classification now includes a separate `behavior` object with a bounded 0–100 heuristic score, structured findings, evidence counts and plain-language explanations. The initial rules identify repeated authentication-path requests, distinct administrative/diagnostic path enumeration, multiple sensitive-resource path probes and rapid path sweeps. They use normalized request paths and valid timestamps only; they do not inspect request bodies or infer successful authentication, valid credentials, compromise or actor identity. Thresholds are deliberately conservative and should be tuned against a representative labelled corpus before operational alerting. Findings are supplementary evidence and do not change the legacy visitor `kind` or confidence thresholds.
+Each session classification now includes a separate `behavior` object with a bounded 0–100 heuristic score, structured findings, evidence counts and plain-language explanations. The initial rules identify repeated authentication-path requests, distinct administrative/diagnostic path enumeration, multiple sensitive-resource path probes, rapid path sweeps and honeypot fingerprinting (unusual methods, made-up paths, well-known scanner probes). Finding names are kept in the event (`activity.findings`) and in the investigation timeline. They use normalized request paths and valid timestamps only; they do not inspect request bodies or infer successful authentication, valid credentials, compromise or actor identity. Thresholds are deliberately conservative and should be tuned against a representative labelled corpus before operational alerting. Findings are supplementary evidence and do not change the legacy visitor `kind` or confidence thresholds.

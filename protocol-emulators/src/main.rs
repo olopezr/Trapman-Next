@@ -1,157 +1,97 @@
+mod protocols;
+#[cfg(test)]
+mod tests;
+
+use protocols::{Seen, Session};
 use std::{
-    env,
-    io::{Read, Write},
+    env, io,
+    io::Write,
     net::{TcpListener, TcpStream, UdpSocket},
     sync::{mpsc::sync_channel, Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-fn smtp(stream: &mut TcpStream) {
-    let _ = stream.write_all(b"220 mail.tarnwick.invalid ESMTP ready\r\n");
-    let mut buffer = [0u8; 1024];
-    if let Ok(size) = stream.read(&mut buffer) {
-        let command = String::from_utf8_lossy(&buffer[..size]).to_ascii_uppercase();
-        if command.starts_with("EHLO") || command.starts_with("HELO") {
-            let _ = stream.write_all(b"250-mail.tarnwick.invalid\r\n250 NOOP QUIT HELP\r\n");
-        } else if command.starts_with("QUIT") {
-            let _ = stream.write_all(b"221 bye\r\n");
-        } else {
-            let _ = stream.write_all(b"502 command not implemented\r\n");
-        }
-    }
+const WORKERS: usize = 8;
+
+type Handler = fn(&mut Session<TcpStream>) -> io::Result<()>;
+
+fn service(port: u16) -> Option<(&'static str, Handler)> {
+    Some(match port {
+        2222 => ("ssh", protocols::ssh as Handler),
+        2525 => ("smtp", protocols::smtp as Handler),
+        1143 => ("imap", protocols::imap as Handler),
+        13306 => ("mysql", protocols::mysql as Handler),
+        1502 => ("modbus", protocols::modbus as Handler),
+        25432 => ("postgresql", protocols::postgres as Handler),
+        26379 => ("redis", protocols::redis as Handler),
+        _ => return None,
+    })
 }
 
-fn imap(stream: &mut TcpStream) {
-    let _ = stream.write_all(b"* OK IMAP4rev1 mail.tarnwick.invalid ready\r\n");
-    let mut buffer = [0u8; 1024];
-    if let Ok(size) = stream.read(&mut buffer) {
-        let line = String::from_utf8_lossy(&buffer[..size]).trim().to_string();
-        let upper = line.to_ascii_uppercase();
-        let tag = line.split_whitespace().next().unwrap_or("A1");
-        if upper.contains("CAPABILITY") {
-            let _ = write!(stream, "* CAPABILITY IMAP4rev1 NAMESPACE LITERAL+\r\n{} OK CAPABILITY completed\r\n", tag);
-        } else if upper.contains("LOGOUT") {
-            let _ = write!(stream, "* BYE logging out\r\n{} OK LOGOUT completed\r\n", tag);
-        } else {
-            let _ = write!(stream, "{} BAD command unavailable on synthetic decoy\r\n", tag);
-        }
-    }
+/// One line per connection. Every string in it is our own or an address.
+fn record(name: &str, port: u16, source: &str, seen: &Seen) -> String {
+    let list = |items: &[&str]| items.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(",");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!(
+        "{{\"schema\":\"trapman.decoy/v1\",\"ts\":{now},\"service\":\"{name}\",\"port\":{port},\"source\":\"{source}\",\"commands\":[{}],\"signals\":[{}]}}",
+        list(&seen.commands),
+        list(&seen.signals)
+    )
 }
 
-fn mysql(stream: &mut TcpStream) {
-    // Protocol-10 handshake only. No account lookup or authentication response is implemented.
-    let mut payload = Vec::new();
-    payload.push(10);
-    payload.extend_from_slice(b"8.0.36-trapman\0");
-    payload.extend_from_slice(&1u32.to_le_bytes());
-    payload.extend_from_slice(b"12345678");
-    payload.push(0);
-    let capabilities: u32 = 0x0008_8205;
-    payload.extend_from_slice(&(capabilities as u16).to_le_bytes());
-    payload.push(45);
-    payload.extend_from_slice(&2u16.to_le_bytes());
-    payload.extend_from_slice(&((capabilities >> 16) as u16).to_le_bytes());
-    payload.push(21);
-    payload.extend_from_slice(&[0u8; 10]);
-    payload.extend_from_slice(b"abcdefghijkl\0");
-    payload.extend_from_slice(b"mysql_native_password\0");
-    let length = payload.len();
-    let header = [
-        (length & 0xff) as u8,
-        ((length >> 8) & 0xff) as u8,
-        ((length >> 16) & 0xff) as u8,
-        0,
-    ];
-    let _ = stream.write_all(&header);
-    let _ = stream.write_all(&payload);
-    let mut ignored = [0u8; 1024];
-    let _ = stream.read(&mut ignored);
-}
-
-fn modbus(stream: &mut TcpStream) {
-    let mut request = [0u8; 260];
-    if let Ok(size) = stream.read(&mut request) {
-        // Modbus/TCP exception response: explicitly reject every function (especially writes).
-        if size >= 8 && request[2] == 0 && request[3] == 0 {
-            let response = [
-                request[0], request[1], 0, 0, 0, 3,
-                request[6], request[7] | 0x80, 0x01,
-            ];
-            let _ = stream.write_all(&response);
-        }
-    }
-}
-
-fn reply(mut stream: TcpStream, port: u16) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    match port {
-        2222 => { let _ = stream.write_all(b"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n"); }
-        2525 => smtp(&mut stream),
-        1143 => imap(&mut stream),
-        13306 => mysql(&mut stream),
-        1502 => modbus(&mut stream),
-        25432 => {
-            let mut startup = [0u8; 4096];
-            if stream.read(&mut startup).is_ok() {
-                let payload = b"SERROR\0C0A000\0Msynthetic PostgreSQL decoy: execution disabled\0\0";
-                let length = (payload.len() as u32 + 4).to_be_bytes();
-                let _ = stream.write_all(b"E");
-                let _ = stream.write_all(&length);
-                let _ = stream.write_all(payload);
-            }
-        }
-        26379 => {
-            let mut buffer = [0u8; 512];
-            if let Ok(size) = stream.read(&mut buffer) {
-                let text = String::from_utf8_lossy(&buffer[..size]).to_ascii_uppercase();
-                if text.contains("PING") {
-                    let _ = stream.write_all(b"+PONG\r\n");
-                } else if text.contains("INFO") {
-                    let _ = stream.write_all(b"$27\r\n# Server\r\ntrapman_decoy:1\r\n");
-                } else {
-                    let _ = stream.write_all(b"-ERR command disabled on decoy\r\n");
-                }
-            }
-        }
-        _ => { let _ = stream.write_all(b"Trapman synthetic service\r\n"); }
-    }
+fn reply(mut stream: TcpStream, port: u16, host: &str) {
+    let Some((name, handler)) = service(port) else { return };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let source = stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let mut session = Session::new(&mut stream, host, &source);
+    let _ = handler(&mut session);
+    let seen = session.finish();
+    // A closed log pipe must not take a worker down.
+    let _ = writeln!(io::stdout(), "{}", record(name, port, &source, &seen));
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
-fn spawn_tcp_decoy(bind: &str, port: u16) -> std::io::Result<()> {
+fn spawn_tcp_decoy(bind: &str, port: u16, host: Arc<str>) -> io::Result<()> {
     let listener = TcpListener::bind(format!("{}:{}", bind, port))?;
     let (sender, receiver) = sync_channel::<TcpStream>(8);
     let receiver = Arc::new(Mutex::new(receiver));
 
     // Fixed worker pool and bounded backlog: a scan cannot create an unbounded thread per socket.
-    for _ in 0..2 {
+    for _ in 0..WORKERS {
         let queue = Arc::clone(&receiver);
-        thread::spawn(move || loop {
+        let host = Arc::clone(&host);
+        thread::Builder::new().stack_size(128 * 1024).spawn(move || loop {
             let next = {
                 let guard = queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.recv()
             };
             match next {
-                Ok(stream) => reply(stream, port),
+                Ok(stream) => reply(stream, port, &host),
                 Err(_) => break,
             }
-        });
+        })?;
     }
 
     thread::spawn(move || {
         for incoming in listener.incoming() {
             match incoming {
-                Ok(stream) => {
-                    if sender.send(stream).is_err() { break; }
-                }
+                // A full queue drops the connection instead of holding up the listener.
+                Ok(stream) => drop(sender.try_send(stream)),
                 Err(error) => eprintln!("accept failed on {}: {}", port, error),
             }
         }
     });
     eprintln!("synthetic decoy listening on {}:{}", bind, port);
     Ok(())
+}
+
+/// The name the decoys call themselves. It goes into protocol lines, so it is checked.
+fn hostname(value: Option<String>) -> String {
+    value
+        .filter(|v| !v.is_empty() && v.len() <= 100 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'))
+        .unwrap_or_else(|| "mail.tarnwick.internal".into())
 }
 
 fn main() {
@@ -162,14 +102,15 @@ fn main() {
             eprintln!("DECOY_PORTS must be a comma-separated list of valid TCP ports");
             std::process::exit(2);
         });
-    if ports.is_empty() || ports.iter().any(|port| *port == 0) {
-        eprintln!("DECOY_PORTS must contain at least one valid non-zero TCP port");
+    if ports.is_empty() || ports.iter().any(|port| service(*port).is_none()) {
+        eprintln!("DECOY_PORTS may only name decoy ports: 2222,2525,1143,13306,1502,25432,26379");
         std::process::exit(2);
     }
+    let host: Arc<str> = hostname(env::var("DECOY_HOSTNAME").ok()).into();
 
     let mut listeners = 0usize;
     for port in ports {
-        match spawn_tcp_decoy(&bind, port) {
+        match spawn_tcp_decoy(&bind, port, Arc::clone(&host)) {
             Ok(()) => listeners += 1,
             Err(error) => eprintln!("cannot bind {}:{}: {}", bind, port, error),
         }
@@ -184,17 +125,13 @@ fn main() {
             let mut buffer = [0u8; 1500];
             loop {
                 if let Ok((size, peer)) = dns.recv_from(&mut buffer) {
-                    if size >= 12 {
-                        let mut response = buffer[..size].to_vec();
-                        response[2] = (buffer[2] & 0x79) | 0x80;
-                        response[3] = 0x03;
-                        response[6..12].fill(0);
-                        let _ = dns.send_to(&response, peer);
+                    if let Some(answer) = protocols::dns_refusal(&buffer[..size]) {
+                        let _ = dns.send_to(&answer, peer);
                     }
                 }
             }
         });
-        eprintln!("synthetic DNS NXDOMAIN decoy listening on {}:5353/udp", bind);
+        eprintln!("synthetic DNS decoy listening on {}:5353/udp", bind);
     }
     loop { thread::park(); }
 }

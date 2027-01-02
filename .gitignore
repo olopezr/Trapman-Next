@@ -3,3 +3,4 @@ data/
 private/
 node_modules/
 .env
+protocol-emulators/target/
