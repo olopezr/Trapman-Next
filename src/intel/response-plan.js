@@ -3,7 +3,7 @@
 export function buildInvestigationResponsePlans(investigations, { maxPlans = 100 } = {}) {
   if (!Array.isArray(investigations)) throw new TypeError('investigations must be an array');
   if (!Number.isInteger(maxPlans) || maxPlans < 1 || maxPlans > 1000) throw new RangeError('maxPlans must be from 1 to 1000');
-  const plans = investigations.slice(0, maxPlans).map((item) => {
+  const plans = investigations.map((item) => {
     if (!item || typeof item.group_id !== 'string' || !/^corr-[a-f0-9]{32}$/.test(item.group_id)) return null;
     const sensors = Number.isInteger(item.sensor_count) && item.sensor_count > 0 ? item.sensor_count : 0;
     const sessions = Number.isInteger(item.session_count) && item.session_count > 0 ? item.session_count : 0;
@@ -40,5 +40,6 @@ export function buildInvestigationResponsePlans(investigations, { maxPlans = 100
   }).filter(Boolean);
   const rank = { high: 0, moderate: 1, low: 2 };
   plans.sort((a, b) => rank[a.priority] - rank[b.priority] || (b.last_seen || '').localeCompare(a.last_seen || '') || a.investigation_id.localeCompare(b.investigation_id));
-  return { schema: 'trapman.response-plans/v1', summary: { plans: plans.length, high: plans.filter((p) => p.priority === 'high').length, moderate: plans.filter((p) => p.priority === 'moderate').length, low: plans.filter((p) => p.priority === 'low').length }, plans };
+  const bounded = plans.slice(0, maxPlans);
+  return { schema: 'trapman.response-plans/v1', summary: { plans: bounded.length, high: bounded.filter((p) => p.priority === 'high').length, moderate: bounded.filter((p) => p.priority === 'moderate').length, low: bounded.filter((p) => p.priority === 'low').length }, plans: bounded };
 }
