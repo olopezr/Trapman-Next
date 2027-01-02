@@ -1,4 +1,4 @@
-import { mapTechniques } from './attack-map.js';
+import { requestTechniques } from './attack-map.js';
 import { analyzeSessionBehavior } from './session-behavior.js';
 import { profileOf } from './agent-signals.js';
 import { likeAgent } from '../diagnosis.js';
@@ -53,8 +53,9 @@ export function classifyVisitor(events, profile = null) {
     kind = 'interactive-explorer'; confidence = 0.58;
     reasons.push('varied paths and human-like pauses');
   } else reasons.push('insufficient behavioral evidence');
-  const techniques = [...new Map(list.flatMap(mapTechniques).map((t) => [t.id, t])).values()];
   const behavior = analyzeSessionBehavior(list);
+  // Everything seen in the session; an event reports only its own request (requestTechniques).
+  const techniques = [...new Map(list.flatMap((event) => requestTechniques(event, behavior)).map((t) => [t.id, t])).values()];
   return {
     kind, confidence, reasons, techniques, behavior,
     observations: {

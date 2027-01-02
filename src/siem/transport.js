@@ -1,4 +1,4 @@
-import { toEcs, toCef } from './format.js';
+import { toEcs, toCef, severity } from './format.js';
 
 const INDEX = /^[a-z0-9._-]{1,255}$/;
 export const SIEM_FORMATS = Object.freeze(['ecs', 'cef', 'elastic-bulk', 'splunk-hec', 'sentinel-dcr', 'thehive-alert', 'misp-event', 'wazuh-jsonl']);
@@ -44,7 +44,7 @@ export function buildPayload(format, events, options = {}) {
       sourceRef: id,
       title: 'Honeypot interaction from ' + ip,
       description: 'Sensor ' + (event.sensor_id || 'unknown') + ' observed ' + (event.request?.method || 'request') + ' ' + (event.request?.path || '/') + '; this is a defensive observation, not verified attribution.',
-      severity: techniques.includes('T1110') ? 2 : 1,
+      severity: severity(event) >= 8 ? 3 : severity(event) >= 5 ? 2 : 1,
       tlp: 2,
       tags: ['trapman', ...techniques.map((item) => 'attack:' + item)],
       artifacts: ip === 'unknown' ? [] : [{ dataType: 'ip', data: ip, message: 'Source address observed by honeypot' }]
