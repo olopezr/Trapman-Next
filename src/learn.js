@@ -29,10 +29,15 @@ const TECHNIQUES = [
   ['Server-side request forgery', INNER],
   ['XML entity injection', /<!ENTITY|<!DOCTYPE[^>]{1,300}?SYSTEM/i],
   ['NoSQL injection', /\[\$(ne|gt|lt|regex|where|in)\]|"\$(ne|gt|lt|regex|where)"/i],
+  // A function definition where a shell expects a value, in the forms that are really sent:
+  // () { :;}; and () { _; } >_[$($())] and () { (a)=>\ and any name with a command behind it.
+  // JavaScript such as function(){return;} is none of them.
+  ['Shellshock', /\(\)\s{0,9}\{\s{0,9}(?::\s{0,9};|_\s{0,9};\s{0,9}\}\s{0,9}>_\[|\(a\)=>\\|[a-z]{1,12}\s{0,9};\s{0,9}\}\s{0,9};\s{0,9}(?:\/(?:usr\/)?bin\/|(?:echo|curl|wget|ping|bash|sh|cat|id|nc|sleep)\b(?!\s{0,9}[=(.])))/i],
 ];
 export const ATTACKS = new Set(TECHNIQUES.map(([name]) => name));
 const PATHS = [
-  ['Secret file hunting', /\/\.(env|git|aws|ssh|svn|htpasswd|npmrc|docker)|\.(bak|old|sql|pem|key)$|\/(id_rsa|credentials|wp-config)/i],
+  // Archives count only near the top of a site. The store of the maze offers some further down.
+  ['Secret file hunting', /\/\.(env|git|aws|ssh|svn|hg|htpasswd|npmrc|docker|kube|azure|netrc|pgpass|vscode|idea|ds_store|bash_history|terraform)|\.(bak|old|orig|save|swp|sql|pem|key|p12|pfx|ppk|kdbx|tfstate|sqlite3?|dump)$|^(\/[\w.-]{1,40}){1,2}\.(sql|tar|dump)\.(gz|bz2|xz|zip)$|^\/[\w.-]{1,40}\.(zip|rar|7z|tgz|tar)$|\/(id_(rsa|ed25519|ecdsa)|credentials|wp-config|web\.config$|appsettings[\w.]{0,20}\.json$|docker-compose[\w.-]{0,20}\.ya?ml$|local\.settings\.json$)/i],
   ['Admin access attempt', /\/(admin|administrator|manage|console|phpmyadmin|wp-admin|wp-login)\b/i],
   ['API schema reading', /(openapi|swagger|graphql|api-docs)|^\/docs\b/i],
   ['Debug endpoint probing', /\/(actuator|debug|metrics|server-status|trace|heapdump|phpinfo)\b/i],
@@ -78,9 +83,10 @@ export function techniquesOf({ method, target = '', path, query, body, ua, login
 // It keeps its label, but nobody is blocked for it as long as it stays inside the site.
 export const stepsUp = (request) => climbs(request.target) && !leaves(request.target) && !TECHNIQUES.find(([name]) => name === 'Path traversal')[1].test(textOf(request));
 
-// Log4Shell comes in whatever a server may write to its log, so in any header. The other
-// kinds are not looked for there: ordinary headers are full of quotes and semicolons.
-export const headerAttacks = (headers) => (LOOKUP.test(Object.values(headers).join('\n').slice(0, READ)) ? ['Log4Shell'] : []);
+// Log4Shell comes in whatever a server may write to its log, and Shellshock in whatever it hands
+// to a script, so both in any header. The other kinds are not looked for there: ordinary
+// headers are full of quotes and semicolons.
+export const headerAttacks = (headers) => { const text = Object.values(headers).join('\n').slice(0, READ); return TECHNIQUES.filter(([name, re]) => ['Log4Shell', 'Shellshock'].includes(name) && re.test(text)).map(([name]) => name); };
 
 // Headers that no browser sends. They try to get past a rule: another address than the one
 // checked, another method, or a visitor who claims to be the machine itself. Only the first

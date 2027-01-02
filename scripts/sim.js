@@ -12,3 +12,6 @@ for await (const step of hunt({ domain: cfg.domain, port: cfg.port, tokenPrefix:
   last = step;
 }
 console.log(last?.next ? `Stopped at the limit of ${maxRequests} requests; the maze goes on at ${last.next}` : 'Stopped: no further clue found');
+// A maze started with other settings makes tokens that this script does not recognise,
+// so it never gets past the first host.
+if (last?.level === 0 && !last.next) console.log('The maze never ends, so its settings probably differ: start npm run sim with the same TRAP_ variables as npm start, such as TRAP_COMPACT=1');

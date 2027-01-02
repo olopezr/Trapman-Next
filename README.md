@@ -23,7 +23,7 @@ A real agent finding its way in, drawn from the visitor log with invented names.
 ![An agent works its way into the maze: 1,329 hosts, down to level 28](docs/network-map.svg)
 
 **Contents:** [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) ·
-[Dashboard](#dashboard) · [Settings](#settings-environment) · [On your LAN](#trying-it-on-your-lan) ·
+[Dashboard](#dashboard) · [Settings](#settings-environment) · [In a lab](#trying-it-in-a-lab) · [On your LAN](#trying-it-on-your-lan) ·
 [Cloudflare deployment](#deploy-on-a-server-with-cloudflare) · [Updating](#updating) · [Safety](#safety) ·
 [Ideas](#ideas-for-later) · [Testing](#testing) · [In the news](#in-the-news) · [Thanks](#thanks)
 
@@ -46,7 +46,7 @@ npm run sim
 TRAP_COMPACT=1 npm run suspect   # a crawl of a copy in memory, for what gives the maze away
 ```
 
-Run the tests with `npm test`, or run the whole thing in a container:
+Run the tests with `npm test`, or run the whole thing in a container:<sup>[3](#thanks)</sup>
 
 ```bash
 docker compose up --build
@@ -148,7 +148,7 @@ at all. `rid` joins it with `events.jsonl`. Answers are not stored, since the se
 Passwords, card numbers, account numbers (IBAN), foreign tokens and keys, private keys, lists of `name:password` and
 the names in email addresses are replaced by a keyed mark, for attackers bring along what they stole from others. The
 same value gives the same mark, so reuse still shows. This works by field name and format, also in free text, and can
-miss a secret in an unusual place, such as a single `name:password` without an email address. Treat the files as
+miss a secret in an unusual place, such as a single `name:password` without an email address.<sup>[2](#thanks)</sup> Treat the files as
 personal data: they are readable by the service user only, and nothing deletes them for you.
 
 ## Traces
@@ -169,7 +169,7 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
   It names the last machine before the maze. Behind a VPN or a rented server the operator can be anywhere.
 - **Diagnosis.** AI agent, clue-following script, wordlist scan or visitor, with the evidence. It is a
   rule of thumb: an agent works in bursts with pauses to think, a script does not pause. Somebody who explores
-  by hand can look just like an agent.
+  by hand can look just like an agent.<sup>[3](#thanks)</sup>
 - **Same operator.** Addresses that share a token, a cookie or a callback address are combined into one operator, with
   joint numbers in which a host counts once. A visitor that switches its VPN stays one visitor, as long as it takes
   something along. Likeness never combines: "behaves like" compares tools, techniques and guesses.
@@ -308,6 +308,35 @@ Every state change and decision is persisted with an audit entry. The store is k
 | `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
 | `TRAP_PORTAL` | | Name of the maze's website, such as `app`, when a separate landing page is at the root of the domain |
 | `TRAP_TOKEN_PREFIX` | `twk` | Start of every token; the first two letters also name the cookie and the buckets. Changing it ends the hunts in progress |
+
+## Trying it in a lab
+
+Seven things to settle before the first visitor comes:<sup>[4](#thanks)</sup>
+
+1. **Use the company of real size.** Set [`TRAP_COMPACT=1`](#a-company-of-real-size) before the first start. It builds a
+   believable group of companies, and `TRAP_COMPACT=1 npm run suspect` finds nothing in it that gives it away. On a
+   server, add it to `/etc/trapman.env` after the setup, then run `deploy/reset.sh`.
+2. **Change the names.** Set your own `TRAP_COMPANY` and `TRAP_DOMAIN`, as the default ones are easy to search for.
+3. **Give the company a real-looking website.** On your LAN the maze brings its own. On a public domain, put a small site
+   with several pages in front: about us, services, news, jobs and contact. Ask Claude, for example, to write it from a
+   short profile of your invented company, and deploy it as a [Cloudflare Worker](#optional-a-landing-page-on-cloudflare).
+   Answer `yes` to the landing page question of the setup, so that the maze's website moves to `app.example.com`, and
+   link to its sign-in page, `https://app.example.com/login`. Use the same company name as in the maze, and invent
+   everything: no real company, people, logos or phone numbers, and no form that collects anything.
+4. **Keep it apart.** Give it a machine of its own and a spare domain, block outgoing traffic, and keep it away from your
+   real sign-in system.
+5. **Leave the dashboard on localhost** and reach it through an SSH tunnel. Its token travels over plain HTTP.
+6. **Think of privacy first.** The log holds the IP addresses of visitors, which are personal data in the EU, and the
+   [full capture](#full-capture) holds more. Talk to whoever handles privacy before you put it on the internet.
+7. **Add a second target to compare with**, on another machine in the same lab, one that you can throw away and without
+   real data. Then you see how much of its time the agent spends in the maze.
+
+Then start it, for example [on your LAN](#trying-it-on-your-lan). Add your own settings to the command there, and use the
+same domain for the DNS:
+
+```bash
+TRAP_HOST=0.0.0.0 TRAP_COMPACT=1 TRAP_COMPANY="Your Invented Name" TRAP_DOMAIN=yourname.test npm start
+```
 
 ## Trying it on your LAN
 
@@ -576,7 +605,11 @@ with ARTEX or the people behind it, and we do not endorse it or recommend using 
 
 ## In the news
 
+- 2027-01-02, i10X: [Trapman gives AI attack agents a fake company that never ends](https://i10x.ai/news/trapman-honeypot-ai-attack-agents-safety-setup)
+- 2027-01-01, explainx.ai: [Trapman Honeypot: Maze for AI Attack Agents](https://explainx.ai/blog/trapman-honeypot-maze-ai-attack-agents-github-january-2027)
+- 2027-01-01, よるの研究所 (Japanese): [AI攻撃エージェントを偽サーバーの迷路で足止めできる？](https://note.com/yoru_love_lab/n/n6d2698825b08)
 - 2027-01-01, Starlog: [Trapman: a honeypot maze that computes 48,384 fake hosts from one secret file](https://starlog.is/articles/ai-agents/colombo-77-trapman)
+- 2026-12-31, opensourceprojects.dev: [An endless honeypot maze for AI attack agents, in Node](https://www.opensourceprojects.dev/post/trapman)
 - 2026-12-31, Sulat: [Trapman is a fake company for AI hackers to get lost in](https://news.sulat.com/2026/12/31/trapman-honeypot/)
 - 2026-12-31, blackorbird on X: [A developer has open-sourced Trapman, a honeypot built specifically to trap AI hackers](https://x.com/blackorbird/status/2138615891159814229)
 - 2026-12-31, GeekNews (Korean): [Show HN: Trapman - AI 공격 에이전트를 붙잡는 끝없는 허니팟 미로](https://news.hada.io/topic?id=40032)
@@ -603,7 +636,10 @@ Seen Trapman somewhere else? Tell me in the [discussions](https://github.com/col
 Some things here come from people who shared an idea or pointed out what was missing. If your suggestion leads to a
 change, you are named here, and the small number next to the change points back to you.
 
-<sup>1</sup> [Dr. Anatoli Kalysch](https://www.linkedin.com/in/anatoli-kalysch/)
+<sup>1</sup> [Dr. Anatoli Kalysch](https://www.linkedin.com/in/anatoli-kalysch/)<br>
+<sup>2</sup> [Andriy_S](https://news.ycombinator.com/user?id=Andriy_S)<br>
+<sup>3</sup> [omergili](https://github.com/omergili)<br>
+<sup>4</sup> [Hany Ezzat A. Ibrahim](https://www.linkedin.com/in/hanyezzat-ciso/)
 
 ## Licence
 

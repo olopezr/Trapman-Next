@@ -294,19 +294,20 @@ for (const i of [0, 1, 2]) {
 
 // A tunnel that hangs gives no answer and no error: without a limit the requests would pile up.
 const LIMIT = 15000;
-let busy = 0;
+let busy = 0, latestRefresh = 0;
 async function get(path) {
   const r = await fetch(path, { signal: AbortSignal.timeout(LIMIT) });
-  if (r.status === 401) location.reload(); // signed out, or a new token was made
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
 async function refresh() {
   const state = $('state'), asked = run, q = asked ? `?run=${asked}` : '';
+  const id = ++latestRefresh;
+  const current = () => id === latestRefresh && asked === run;
   busy++;
   try {
     const data = await get(`/api/overview${q}`);
-    if (asked !== run) return; // another run was chosen meanwhile
+    if (!current()) return;
     // Several of these may be open side by side, one for each box.
     $('box').textContent = `${data.company}, ${data.domain}`; document.title = `${data.company} - Trapman`;
     renderRuns(data);
@@ -316,12 +317,12 @@ async function refresh() {
     renderLearned(data.learned);
     renderIntel(data.events);
     renderAdapt(data.adapt, data.totals.blocked);
-    await networkMap.update(data, asked, get, () => asked === run);
-    if (asked !== run) return;
+    await networkMap.update(data, asked, get, current);
+    if (!current()) return;
     const wanted = selected;
     if (wanted) {
       const d = await get(`/api/sessions/${wanted}${q}`).catch((e) => { if (e.message !== 'HTTP 404') throw e; return null; });
-      if (wanted !== selected || asked !== run) return;
+      if (wanted !== selected || !current()) return;
       if (d) renderDetail(d); else clearDetail('This client has not been seen in this run.');
     }
     const problem = data.log.full ? 'Log limit reached: new events are only kept in memory' : data.log.error ? `Log cannot be written: ${data.log.error}` : '';
@@ -329,6 +330,8 @@ async function refresh() {
     state.className = trouble ? 'bad' : '';
     state.textContent = trouble || `Live, updated ${new Date().toLocaleTimeString('en-GB')}${c ? `. Full capture on, ${(c.bytes / 1e6).toFixed(1)} MB` : ''}`;
   } catch (e) {
+    if (!current()) return;
+    if (e.message === 'HTTP 401') { location.reload(); return; } // signed out, or a new token was made
     state.className = 'bad';
     state.textContent = `Connection lost: ${e.name === 'TimeoutError' ? `no answer in ${LIMIT / 1000} seconds` : e.message}`;
   } finally { busy--; }
