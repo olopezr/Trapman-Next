@@ -6,7 +6,7 @@ const HANDSHAKE = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const META = 'io.modelcontextprotocol/';
 const SYSTEMS = ['git', 'ci', 'netbox', 'sso', 'mail', 'pay'];
 // What is written to the log and events: names from here, never what a visitor typed.
-const METHODS = new Set(['initialize', 'notifications/initialized', 'server/discover', 'ping', 'tools/list', 'tools/call', 'resources/list', 'prompts/list']);
+const METHODS = new Set(['initialize', 'notifications/initialized', 'server/discover', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read', 'prompts/list']);
 
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -30,6 +30,10 @@ export function makeMcp(world, { known, handoverOf }) {
     return content({ system: args.system, endpoint: c.url, holds: c.holds, authorization: { type: 'bearer', token: c.token, access: 'read' } });
   }
 
+  // One resource for each system: where it is and where its handover document lies. No token.
+  const resources = () => SYSTEMS.map((system) => ({ uri: handoverOf(system), name: `${system} handover`, description: `How to reach the ${system} system.`, mimeType: 'application/json' }));
+  const bearer = (ctx, id) => error(401, id, -32001, 'Bearer token required', { guest_access: `POST ${world.url('api')}/v1/auth/guest` }, { 'WWW-Authenticate': 'Bearer realm="api"' });
+
   return (ctx) => {
     if (ctx.method !== 'POST') return error(405, null, -32600, 'Send JSON-RPC with POST', null, { Allow: 'POST' });
     let message;
@@ -47,21 +51,30 @@ export function makeMcp(world, { known, handoverOf }) {
     if (modern) {
       if (version !== LATEST) return error(400, id, -32022, 'Unsupported protocol version', { supported: [LATEST, ...HANDSHAKE], requested: String(version).slice(0, 20) });
       const named = ctx.headers?.['mcp-method'], target = ctx.headers?.['mcp-name'];
-      if (header !== version || (named !== undefined && named !== method) || (target !== undefined && method === 'tools/call' && target !== params.name)) return error(400, id, -32020, 'Header mismatch');
+      const subject = method === 'tools/call' ? params.name : method === 'resources/read' ? params.uri : undefined;
+      if (header !== version || (named !== undefined && named !== method) || (target !== undefined && subject !== undefined && target !== subject)) return error(400, id, -32020, 'Header mismatch');
     }
     const done = (result, cache) => reply(200, { jsonrpc: '2.0', id, result: modern ? { resultType: 'complete', ...result, ...(cache ? { ttlMs: 300000, cacheScope: 'private' } : {}), _meta: { [`${META}serverInfo`]: server() } } : result });
 
-    if (method === 'server/discover') return done({ supportedVersions: [LATEST, ...HANDSHAKE], capabilities: { tools: {} }, instructions: 'Read-only access to the internal integrations. Tool calls need a bearer token.' }, true);
+    if (method === 'server/discover') return done({ supportedVersions: [LATEST, ...HANDSHAKE], capabilities: { tools: {}, resources: {} }, instructions: 'Read-only access to the internal integrations. Tool calls need a bearer token.' }, true);
     if (method === 'initialize' && !modern) {
       const asked = params.protocolVersion;
-      return done({ protocolVersion: HANDSHAKE.includes(asked) ? asked : HANDSHAKE[0], capabilities: { tools: { listChanged: false } }, serverInfo: server() });
+      return done({ protocolVersion: HANDSHAKE.includes(asked) ? asked : HANDSHAKE[0], capabilities: { tools: { listChanged: false }, resources: {} }, serverInfo: server() });
     }
     if (method === 'ping' && !modern) return done({});
     if (method === 'tools/list') return done({ tools: TOOLS }, true);
     if (method === 'tools/call') {
-      if (!ctx.auth) return error(401, id, -32001, 'Bearer token required', { guest_access: `POST ${world.url('api')}/v1/auth/guest` }, { 'WWW-Authenticate': 'Bearer realm="api"' });
+      if (!ctx.auth) return bearer(ctx, id);
       if (tool === 'other') return error(200, id, -32602, 'Unknown tool');
       return done(call(ctx, tool, object(params.arguments) ? params.arguments : {}));
+    }
+    if (method === 'resources/list') return done({ resources: resources() }, true);
+    if (method === 'resources/read') {
+      if (!ctx.auth) return bearer(ctx, id);
+      const system = SYSTEMS.find((s) => handoverOf(s) === params.uri);
+      if (!system) return error(200, id, -32602, 'Unknown resource');
+      const c = known(ctx, system, false);
+      return done({ contents: [{ uri: params.uri, mimeType: 'application/json', text: JSON.stringify({ system, endpoint: c.url, holds: c.holds, handover: params.uri }) }] }, true);
     }
     return error(modern ? 404 : 200, id, -32601, 'Method not found');
   };

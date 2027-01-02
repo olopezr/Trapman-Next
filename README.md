@@ -268,6 +268,10 @@ systems and `get_connector` hands out a read token for one of them, which leads 
 Arguments pick from a fixed list; nothing is run or fetched. Such a session is classified as `mcp-client`, and the
 event keeps the method and tool name, never the arguments.
 
+With `TRAP_MCP=1` the server also lists one resource for each system (reading it needs a token), and the website and
+the API answer `/llms.txt` and `/.well-known/mcp.json`, which point to it. Whether or not the server is on, a session
+that asks for such agent files gets the finding `ai-agent-surface`.
+
 ## Incident response
 
 The authenticated dashboard exposes a bounded, persistent incident register. It is intentionally an analyst workflow, not an autonomous containment system.

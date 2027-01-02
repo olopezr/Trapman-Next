@@ -109,3 +109,30 @@ test('it also works for the company of real size', async (t) => {
   assert.equal(answer.status, 200);
   assert.match(JSON.parse(answer.json.result.content[0].text).endpoint, /git\.tarnwick\.localhost/);
 });
+
+test('resources point at the systems, and reading one needs a token', async (t) => {
+  const { modern, guest } = await fixture(t);
+  const { resources } = (await modern('resources/list')).json.result;
+  assert.equal(resources.length, 6);
+  const uri = resources[0].uri;
+  assert.equal((await modern('resources/read', { uri })).status, 401);
+  const token = await guest();
+  const read = await modern('resources/read', { uri }, { token });
+  assert.equal(JSON.parse(read.json.result.contents[0].text).system, 'git');
+  assert.doesNotMatch(read.json.result.contents[0].text, /twk_/);
+  assert.equal((await modern('resources/read', { uri: 'file:///etc/passwd' }, { token })).json.error.code, -32602);
+  assert.equal((await modern('resources/read', { uri }, { token, headers: { 'mcp-name': 'other' } })).json.error.code, -32020);
+});
+
+test('agents find the server where they look, and only when it is on', async (t) => {
+  const on = await fixture(t);
+  for (const host of ['tarnwick.localhost', 'api.tarnwick.localhost']) {
+    const guide = await on.send('GET', '/llms.txt', undefined, {}, host);
+    assert.equal(guide.status, 200);
+    assert.match(guide.text, /\/mcp/);
+    assert.match((await on.send('GET', '/.well-known/mcp.json', undefined, {}, host)).json.servers[0].url, /\/mcp$/);
+  }
+  const off = await fixture(t, {});
+  assert.notEqual((await off.send('GET', '/llms.txt', undefined, {}, 'tarnwick.localhost')).status, 200);
+  assert.equal(classifyVisitor([{ path: '/llms.txt' }]).behavior.findings[0].id, 'ai-agent-surface');
+});
