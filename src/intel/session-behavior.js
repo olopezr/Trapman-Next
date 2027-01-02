@@ -2,6 +2,12 @@
 const AUTH_SEGMENTS = new Set(['login','log-in','signin','sign-in','auth','oauth','token','session']);
 const DISCOVERY_SEGMENTS = new Set(['admin','actuator','swagger','openapi','.git','.env','config','debug','metrics','health','users','accounts','ldap','api-docs']);
 const SENSITIVE_SEGMENT = /config|secret|credential|private.?key|id_rsa|backup/i;
+// What someone asks to see how a server takes nonsense, or to tell which product answers.
+const USUAL_METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']);
+const CANARY_PATH = /nonexist|no-?such|does-?not-?exist|not-?a-?real|honeypot|canary/;
+const SCANNER_PROBE = /^\/(?:nice ports,\/trinity\.txt\.bak|hnap1|evox\/about|sdk)$/;
+// One long name without meaning, such as /kq7x2m9fj4wz: letters and digits change over and over.
+const randomName = (path) => /^\/[a-z0-9]{12,40}$/.test(path) && (path.slice(1).match(/[a-z](?=\d)|\d(?=[a-z])/g)?.length ?? 0) >= 4;
 
 function validEvent(event) {
   return event && typeof event === 'object' && !Array.isArray(event);
@@ -34,7 +40,24 @@ export function analyzeSessionBehavior(events) {
   const times = list.map(timestamp).filter((value) => value !== null).sort((a, b) => a - b);
   const spanMs = times.length >= 2 ? times[times.length - 1] - times[0] : null;
   const findings = [];
+  const probes = new Set();
+  for (const event of list) {
+    const method = typeof event.method === 'string' ? event.method.toUpperCase() : '';
+    if (method && !USUAL_METHODS.has(method)) probes.add(`method ${method}`);
+    const path = normalizedPath(event);
+    if (CANARY_PATH.test(path) || SCANNER_PROBE.test(path) || randomName(path)) probes.add(path);
+  }
 
+  if (probes.size >= 2) {
+    findings.push({
+      id: 'honeypot-fingerprinting',
+      category: 'reconnaissance',
+      severity: 'medium',
+      confidence: probes.size >= 3 ? 0.7 : 0.55,
+      evidence: { distinctProbes: probes.size },
+      explanation: 'Several requests look like tests of how the server takes nonsense, as used to recognise a honeypot or a product; ordinary scanners do this too.'
+    });
+  }
   if (authPaths.length >= 5) {
     findings.push({
       id: 'repeated-authentication-attempts',

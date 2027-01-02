@@ -29,12 +29,13 @@ export function buildInvestigationTimeline(input, { maxEvents = 100_000, maxSess
   const sessions = [...groups.values()].map((group) => {
     const ordered = group.events.map((event) => ({ event, at: eventTime(event) }))
       .sort((a, b) => a.at - b.at || text(a.event.id, 80).localeCompare(text(b.event.id, 80)));
-    const techniques = new Map(), statuses = new Map(), kinds = new Map();
+    const techniques = new Map(), statuses = new Map(), kinds = new Map(), findings = new Set();
     for (const { event } of ordered) {
       for (const item of Array.isArray(event.activity?.techniques) ? event.activity.techniques : []) {
         const id = text(typeof item === 'string' ? item : item?.id, 32);
         if (id) techniques.set(id, (techniques.get(id) || 0) + 1);
       }
+      for (const id of Array.isArray(event.activity?.findings) ? event.activity.findings.slice(0, 8) : []) { if (text(id, 48)) findings.add(text(id, 48)); }
       const status = Number(event.request?.status);
       if (Number.isInteger(status) && status >= 100 && status <= 599) statuses.set(status, (statuses.get(status) || 0) + 1);
       const kind = text(event.visitor?.kind, 48) || 'unknown';
@@ -45,6 +46,7 @@ export function buildInvestigationTimeline(input, { maxEvents = 100_000, maxSess
       first_seen: new Date(ordered[0].at).toISOString(),
       last_seen: new Date(ordered[ordered.length - 1].at).toISOString(),
       event_count: ordered.length,
+      findings: [...findings].sort(),
       techniques: [...techniques].sort(([a], [b]) => a.localeCompare(b)).map(([id, count]) => ({ id, count })),
       statuses: [...statuses].sort(([a], [b]) => a - b).map(([status, count]) => ({ status, count })),
       visitor_kinds: [...kinds].sort(([a], [b]) => a.localeCompare(b)).map(([kind, count]) => ({ kind, count })),

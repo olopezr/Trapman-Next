@@ -26,6 +26,7 @@ services:
       TRAP_EVENT_MAX_MB: ${TRAP_EVENT_MAX_MB:-64}
       TRAP_SENSOR_ID: ${TRAP_SENSOR_ID:-local}
       TRAP_MCP: ${TRAP_MCP:-}
+      TRAP_COMPACT: ${TRAP_COMPACT:-}
     networks: [trapman-isolated]
 
   trapman-decoys:
@@ -42,6 +43,13 @@ services:
       - "127.0.0.1:25432:25432"
       - "127.0.0.1:26379:26379"
       - "127.0.0.1:5353:5353/udp"
+    environment:
+      DECOY_HOSTNAME: ${DECOY_HOSTNAME:-mail.tarnwick.internal}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=8m
@@ -49,7 +57,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 96m
     cpus: 0.5
-    pids_limit: 32
+    pids_limit: 128
     networks: [trapman-isolated]
 
   federation-collector:

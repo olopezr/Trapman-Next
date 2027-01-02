@@ -252,7 +252,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
     ev.intel = classifyVisitor(history);
     ev.honeytoken = honey?.valid ? honey.scope : null;
-    const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: ev.intel.techniques });
+    const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: ev.intel.techniques, findings: ev.intel.behavior.findings.map((f) => f.id) });
     eventSpool?.push(versioned);
     telemetry.record(ev);
     adapt.observe(ev);

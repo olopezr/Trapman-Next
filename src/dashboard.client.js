@@ -100,7 +100,7 @@ function renderInvestigationTimeline(data) {
   $('investigation-status').textContent = `${summary.accepted_events || 0} events across ${summary.sessions || 0} sessions; ${summary.rejected_events || 0} invalid envelopes, ${summary.malformed_json_lines || 0} malformed JSON lines, ${summary.truncated_events || 0} omitted by bounds. Showing up to 50 most recently active sessions.`;
   const sessions = (data.sessions || []).map((session) => {
     const heading = el('h3', { textContent: `${session.sensor_id} · ${session.session_id}` });
-    const range = el('p', { className: 'muted', textContent: `${session.event_count} events · ${new Date(session.first_seen).toLocaleString('en-GB')} — ${new Date(session.last_seen).toLocaleString('en-GB')}` });
+    const range = el('p', { className: 'muted', textContent: `${session.event_count} events · ${new Date(session.first_seen).toLocaleString('en-GB')} — ${new Date(session.last_seen).toLocaleString('en-GB')}${(session.findings || []).length ? ` · ${session.findings.join(', ')}` : ''}` });
     const events = el('ol', {}, ...session.events.map((event) => {
       const techniques = event.techniques.length ? ` · ${event.techniques.join(', ')}` : '';
       return el('li', {}, el('code', { textContent: `${new Date(event.occurred_at).toLocaleTimeString('en-GB')} ${event.method} ${event.status} ${event.host}${event.path}${techniques}` }));
