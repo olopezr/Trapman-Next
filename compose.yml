@@ -109,6 +109,7 @@ services:
       TRAP_AZURE_CLIENT_ID: ${TRAP_AZURE_CLIENT_ID:-}
       TRAP_AZURE_CLIENT_SECRET: ${TRAP_AZURE_CLIENT_SECRET:-}
       TRAP_SIEM_FORMAT: ${TRAP_SIEM_FORMAT:-ecs}
+      TRAP_SIEM_MIN_SEVERITY: ${TRAP_SIEM_MIN_SEVERITY:-}
       TRAP_SIEM_SOURCE: /data/events-v1/events.jsonl
       TRAP_SIEM_STATE: /state/cursor
     volumes:

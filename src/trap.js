@@ -57,6 +57,8 @@ function unreadable(code) {
   return `HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
 }
 
+const HONEYTOKEN = /\bht_[a-z0-9_-]{1,20}_[a-f0-9]{24}_[a-f0-9]{24}\b/i;
+
 export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool = null, honeytokens = null, adapt, firewall }) {
   const censor = makeCensor(world), cookie = makeCookie(world);
   let connections = 0;
@@ -171,7 +173,10 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
-      const honeyCandidate = token || (/\bht_[a-z0-9_-]{1,20}_[a-f0-9]{24}_[a-f0-9]{24}\b/i.exec(String(sent || '').slice(0, 65536)) || [])[0] || '';
+      // One of ours can come as a token, as the password of Basic, or in the body.
+      const basic = /^basic\s+(\S{1,400})$/i.exec(req.headers.authorization || '');
+      const honeyCandidate = [token, basic && Buffer.from(basic[1], 'base64').toString('latin1'), String(sent || '').slice(0, 65536)]
+        .map((text) => HONEYTOKEN.exec(String(text || ''))?.[0]).find(Boolean) || '';
       honey = honeyCandidate ? honeytokens?.inspect(honeyCandidate) : null;
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization, headers: req.headers };
@@ -239,6 +244,9 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     const params = [...new Set(url.searchParams.keys())].filter((k) => /^[\w.[\]-]{1,30}$/.test(k)).slice(0, 8).map((k) => copy(k, 30));
     const id = [...url.searchParams].find(([k, v]) => /id$/i.test(k) && /^\d{1,9}$/.test(v))?.[1];
     const { fp, trace } = tracesOf({ raw: req.rawHeaders, headers: req.headers, httpVersion: req.httpVersion, query: url.search, body: sent, base: world.base, trustProxy: cfg.trustProxy });
+    // A token that the maze handed out and that now opens one of its systems. The guest token of
+    // the public API does not count: anybody may ask for it.
+    const planted = !!issuer && !(host.role === 'api' && host.entry);
     // What is kept of the address, here and in what is built from it.
     const kept = copy(path, 300);
     const ev = {
@@ -251,7 +259,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
     const known = intelHistory.get(sid) || { history: [], profile: newProfile() }, { history, profile } = known;
-    const step = { ts: started, ua, method: req.method, host: host ? host.label : null, status: out.status, auth: !!issuer, params, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) };
+    const step = { ts: started, ua, method: req.method, host: host ? host.label : null, status: out.status, auth: !!issuer, params, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', planted_token: planted, ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) };
     // The history keeps a short copy. What this request itself tried is read from all of it.
     const short = { ...step, path: kept, query: copy(url.search, 300) };
     history.push(short); observe(profile, short);
@@ -260,7 +268,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
     ev.intel = classifyVisitor(history, profile);
     ev.honeytoken = honey?.valid ? honey.scope : null;
-    const versioned = eventEnvelope({ ...ev, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: requestTechniques(step, ev.intel.behavior), findings: ev.intel.behavior.findings.map((f) => f.id) });
+    const versioned = eventEnvelope({ ...ev, planted, honeytoken_scope: ev.honeytoken, intel_kind: ev.intel.kind, intel_confidence: ev.intel.confidence, techniques: requestTechniques(step, ev.intel.behavior), findings: ev.intel.behavior.findings.map((f) => f.id) });
     eventSpool?.push(versioned);
     telemetry.record(ev);
     adapt.observe(ev);

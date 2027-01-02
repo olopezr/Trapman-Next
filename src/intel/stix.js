@@ -39,7 +39,8 @@ export function evidenceOf(event) {
   const techniques = (Array.isArray(event?.activity?.techniques) ? event.activity.techniques : []).filter((t) => /^T\d{4}(?:\.\d{3})?$/.test(String(t?.id)));
   return {
     ip: addressOf(event),
-    honeytoken: !!event?.activity?.honeytoken_scope,
+    // A planted credential: a honeytoken of the operator, or a token found in the maze.
+    honeytoken: !!(event?.activity?.honeytoken_scope || event?.activity?.planted_token),
     // Recognised in the request itself, not guessed from a path.
     attack: techniques.some((t) => (t.id === 'T1190' && t.confidence >= 0.75) || t.id === 'T1110'),
     techniques: techniques.map((t) => t.id)

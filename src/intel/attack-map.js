@@ -44,6 +44,7 @@ export function mapTechniques(event) {
   }
   if (event.mcp_tool === 'get_connector') matches.push(technique('T1552', 0.62, 'asked the decoy MCP server for a connector credential'));
   if (event.honeytoken_scope) matches.push(technique('T1078', 0.92, 'validated synthetic honeytoken presented'));
+  if (event.planted_token) matches.push(technique('T1078', 0.9, 'a token planted in the maze was used'));
   // One entry for each technique, with the strongest evidence for it.
   const best = new Map();
   for (const item of matches) if (!(best.get(item.id)?.confidence >= item.confidence)) best.set(item.id, item);
