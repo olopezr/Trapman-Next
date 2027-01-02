@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { buildInvestigationTimeline } from './intel/timeline.js';
+import { buildCrossSensorView } from './intel/correlation-view.js';
 
 const icon = readFileSync(new URL('./favicon.svg', import.meta.url));
 const html = readFileSync(new URL('./dashboard.html', import.meta.url));
@@ -76,6 +77,18 @@ export function createDashboard({ access, telemetry, capture, eventSpool, adapt,
         if (error.code === 'ENOENT') return json(null);
         failed(res, error);
       });
+      return undefined;
+    }
+    if (path === '/api/correlations') {
+      if (!eventSpool?.file) return json(null);
+      const requested = Number(url.searchParams.get('limit') || 5000);
+      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(100000, Math.floor(requested))) : 5000;
+      readFile(eventSpool.file, 'utf8').then((raw) => {
+        const lines = raw.split('\\n').filter(Boolean).slice(-limit);
+        const events = [];
+        for (const line of lines) { try { events.push(JSON.parse(line)); } catch { /* malformed lines are ignored */ } }
+        send(200, 'application/json', JSON.stringify(buildCrossSensorView(events, { maxEvents: limit, maxGroups: 100 })));
+      }).catch((error) => { if (error.code === 'ENOENT') return json(null); failed(res, error); });
       return undefined;
     }
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
