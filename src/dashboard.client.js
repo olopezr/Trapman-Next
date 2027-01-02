@@ -110,6 +110,22 @@ function renderInvestigationTimeline(data) {
   box.replaceChildren(...(sessions.length ? sessions : [el('p', { className: 'muted', textContent: 'No valid session events in this snapshot.' })]));
 }
 
+function renderResponsePlans(data) {
+  const box = $('response-plans');
+  if (!data) { box.replaceChildren(el('p', { className: 'muted', textContent: 'No persistent event spool is available yet.' })); return; }
+  const summary = data.summary || {};
+  $('response-status').textContent = `${summary.plans || 0} plans: ${summary.high || 0} high, ${summary.moderate || 0} moderate, ${summary.low || 0} low. Priorities are deterministic triage hints, not confirmed incidents.`;
+  const items = (data.plans || []).map((plan) => el('section', { className: 'investigation-session' },
+    el('h3', { textContent: `${plan.priority.toUpperCase()} · ${plan.investigation_id}` }),
+    el('p', { className: 'muted', textContent: `${plan.sensor_count} sensors · ${plan.session_count} sessions · ${plan.event_count} events · ${plan.first_seen ? new Date(plan.first_seen).toLocaleString('en-GB') : 'time unknown'} — ${plan.last_seen ? new Date(plan.last_seen).toLocaleString('en-GB') : 'time unknown'}` }),
+    el('p', { textContent: `Rationale: ${plan.rationale.join(' ')}` }),
+    el('p', { textContent: `ATT&CK evidence: ${plan.evidence.join(', ') || 'none recorded'}` }),
+    el('p', { textContent: 'Recommended analyst actions:' }),
+    el('ol', {}, ...plan.recommended_actions.map((action) => el('li', { textContent: action }))),
+    el('p', { className: 'muted', textContent: `Human approval required: ${plan.approval_required ? 'yes' : 'no'} · Automated actions: none · Attribution: not established` })));
+  box.replaceChildren(...(items.length ? items : [el('p', { className: 'muted', textContent: 'No response plans in this snapshot.' })]));
+}
+
 function renderCrossSensorView(data) {
   const box = $('correlations');
   if (!data) { box.replaceChildren(el('p', { className: 'muted', textContent: 'No persistent event spool is available yet.' })); return; }
@@ -233,6 +249,14 @@ function renderRuns(data) {
   if (document.activeElement !== box) box.value = run;
   $('scope').textContent = run === 'all' || runs.length < 2 ? 'Learned, all runs' : 'Learned in this run';
 }
+$('load-response-plans').onclick = async () => {
+  const button = $('load-response-plans'); button.disabled = true;
+  $('response-status').textContent = 'Building bounded, human-reviewed response plans…';
+  try { renderResponsePlans(await get('/api/response-plans?limit=5000')); }
+  catch (error) { $('response-status').textContent = `Could not load response plans: ${error.message}`; }
+  finally { button.disabled = false; }
+};
+
 $('load-correlations').onclick = async () => {
   const button = $('load-correlations'); button.disabled = true;
   $('correlation-status').textContent = 'Loading bounded correlation snapshot…';

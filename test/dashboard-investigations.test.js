@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDashboard } from '../src/dashboard.js';
 import { buildCrossSensorView } from '../src/intel/correlation-view.js';
+import { buildInvestigationResponsePlans } from '../src/intel/response-plan.js';
 
 async function fixture(t, { known = true, content = '' } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'trap-dashboard-investigations-'));
@@ -79,4 +80,45 @@ test('authenticated correlation endpoint returns bounded grouped evidence', asyn
 test('correlation view enforces resource bounds', () => {
   assert.throws(() => buildCrossSensorView([], { maxEvents: 100001 }), /maxEvents/);
   assert.throws(() => buildCrossSensorView([], { maxGroups: 0 }), /maxGroups/);
+});
+
+test('response plans prioritise bounded evidence and require human approval', () => {
+  const view = buildCrossSensorView([
+    ...Array.from({ length: 5 }, (_, i) => ({
+      ...JSON.parse(correlated('high-' + i, 'edge-' + (i % 3), 'session-' + i, 1000 + i)),
+      sensor_id: 'edge-' + (i % 3)
+    }))
+  ]);
+  const plan = buildInvestigationResponsePlans([{
+    ...view.investigations[0], sensor_count: 3, event_count: 5,
+    evidence: ['T1190', 'bad-value', 'T1110']
+  }]).plans[0];
+  assert.equal(plan.priority, 'high');
+  assert.equal(plan.approval_required, true);
+  assert.deepEqual(plan.automated_actions, []);
+  assert.deepEqual(plan.evidence, ['T1110', 'T1190']);
+  assert.equal(plan.attribution, 'not-established');
+});
+
+test('response plan priorities and output count are deterministic and bounded', () => {
+  const groups = [
+    { group_id: 'corr-' + 'b'.repeat(32), sensor_count: 2, session_count: 2, event_count: 3, evidence: [], event_ids: [], last_seen: '2027-01-02T00:00:00.000Z' },
+    { group_id: 'corr-' + 'a'.repeat(32), sensor_count: 1, session_count: 1, event_count: 1, evidence: [], event_ids: [], last_seen: '2027-01-01T00:00:00.000Z' }
+  ];
+  const result = buildInvestigationResponsePlans(groups, { maxPlans: 1 });
+  assert.equal(result.summary.plans, 1);
+  assert.equal(result.plans[0].priority, 'moderate');
+  assert.throws(() => buildInvestigationResponsePlans([], { maxPlans: 0 }), /maxPlans/);
+});
+
+test('authenticated response-plan endpoint exposes no raw source addresses', async (t) => {
+  const base = await fixture(t, { content: [correlated('a', 'edge-a', 's-a', 1000), correlated('b', 'edge-b', 's-b', 2000), correlated('c', 'edge-c', 's-c', 3000)].join('\n') + '\n' });
+  const response = await fetch(base + '/api/response-plans?limit=10', { signal: AbortSignal.timeout(10000), headers: { connection: 'close' } });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.equal(body.includes('203.0.113.99'), false);
+  const result = JSON.parse(body);
+  assert.equal(result.schema, 'trapman.response-plans/v1');
+  assert.equal(result.summary.plans, 1);
+  assert.equal(result.plans[0].approval_required, true);
 });
