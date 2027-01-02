@@ -611,4 +611,8 @@ do not establish common control, compromise or attribution. The function require
 consistently across the sensors that must correlate, and treat a secret rotation as a new
 correlation namespace. The implementation is an offline analysis primitive and does not
 change collector ingestion or automatically persist cross-sensor investigation state.
-\n\n## Investigation triage and response plans\n\nThe authenticated dashboard exposes `/api/response-plans`, a deterministic triage layer over cross-sensor groups. It emits low/moderate/high priorities with explicit thresholds, evidence, sampled event IDs and analyst recommendations. Plans are marked heuristic, require human approval, and contain no automated actions; they are suitable as a review/export boundary for a SIEM/SOAR workflow, not an instruction to block or isolate a source.\n
+
+
+## Investigation triage and response plans
+
+The authenticated dashboard exposes `/api/response-plans`, a deterministic triage layer over cross-sensor groups. It emits low/moderate/high priorities with explicit thresholds, evidence, sampled event IDs and analyst recommendations. Plans are marked heuristic, require human approval, and contain no automated actions; they are suitable as a review/export boundary for a SIEM/SOAR workflow, not an instruction to block or isolate a source.\n
