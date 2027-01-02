@@ -105,7 +105,7 @@ function renderInvestigationTimeline(data) {
       const techniques = event.techniques.length ? ` · ${event.techniques.join(', ')}` : '';
       return el('li', {}, el('code', { textContent: `${new Date(event.occurred_at).toLocaleTimeString('en-GB')} ${event.method} ${event.status} ${event.host}${event.path}${techniques}` }));
     }));
-    return el('section', { className: 'investigation-session' }, heading, range, events);
+    return el('section', { className: 'investigation-session' }, heading, range, events, incidentButton(`Session ${session.session_id} on ${session.sensor_id}`, session.events.map((event) => event.id)));
   });
   box.replaceChildren(...(sessions.length ? sessions : [el('p', { className: 'muted', textContent: 'No valid session events in this snapshot.' })]));
 }
@@ -122,7 +122,8 @@ function renderResponsePlans(data) {
     el('p', { textContent: `ATT&CK evidence: ${plan.evidence.join(', ') || 'none recorded'}` }),
     el('p', { textContent: 'Recommended analyst actions:' }),
     el('ol', {}, ...plan.recommended_actions.map((action) => el('li', { textContent: action }))),
-    el('p', { className: 'muted', textContent: `Human approval required: ${plan.approval_required ? 'yes' : 'no'} · Automated actions: none · Attribution: not established` })));
+    el('p', { className: 'muted', textContent: `Human approval required: ${plan.approval_required ? 'yes' : 'no'} · Automated actions: none · Attribution: not established` }),
+    incidentButton(`Activity across ${plan.sensor_count} sensors`, plan.event_ids)));
   box.replaceChildren(...(items.length ? items : [el('p', { className: 'muted', textContent: 'No response plans in this snapshot.' })]));
 }
 
@@ -214,16 +215,6 @@ function renderDetail(d) {
   box.dataset.key = key;
   box.scrollTop = top;
   box.setAttribute('aria-labelledby', `t${tab}`);
-  $('load-investigations').onclick = async () => {
-  const button = $('load-investigations');
-  button.disabled = true;
-  $('investigation-status').textContent = 'Loading recent event snapshot…';
-  try {
-    renderInvestigationTimeline(await get('/api/investigations?limit=2000'));
-  } catch (error) {
-    $('investigation-status').textContent = `Could not load investigation timeline: ${error.message}`;
-  } finally { button.disabled = false; }
-};
 
 for (const i of [0, 1, 2]) { $(`t${i}`).ariaSelected = String(i === tab); $(`t${i}`).tabIndex = i === tab ? 0 : -1; }
 }
@@ -249,6 +240,77 @@ function renderRuns(data) {
   if (document.activeElement !== box) box.value = run;
   $('scope').textContent = run === 'all' || runs.length < 2 ? 'Learned, all runs' : 'Learned in this run';
 }
+$('load-investigations').onclick = async () => {
+  const button = $('load-investigations');
+  button.disabled = true;
+  $('investigation-status').textContent = 'Loading recent event snapshot…';
+  try {
+    renderInvestigationTimeline(await get('/api/investigations?limit=2000'));
+  } catch (error) {
+    $('investigation-status').textContent = `Could not load investigation timeline: ${error.message}`;
+  } finally { button.disabled = false; }
+};
+
+// Analyst records. The page only writes what a person types and clicks.
+const NEXT = { open: ['investigating'], investigating: ['open', 'contained'], contained: ['investigating', 'resolved'], resolved: [] };
+const DECISIONS = { 'analyst-note': 'Add a note', 'containment-approved': 'Approve containment', 'containment-rejected': 'Reject containment', 'closure-approved': 'Approve closure' };
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(LIMIT) });
+  if (r.ok) return r.json();
+  const text = await r.text();
+  let reason = text;
+  try { reason = JSON.parse(text).error; } catch { /* plain text */ }
+  throw new Error(reason);
+}
+function renderIncidents(list) {
+  $('incident-status').textContent = `${list.length ? `${list.length} incident${list.length === 1 ? '' : 's'}. ` : 'No incidents yet. '}Analyst records: nothing is blocked or contained from here.`;
+  $('incidents').replaceChildren(...list.map((incident) => {
+    const action = el('select', { ariaLabel: 'Action' },
+      ...(NEXT[incident.state] ?? []).map((state) => el('option', { value: `state:${state}`, textContent: `Move to ${state}` })),
+      ...Object.entries(DECISIONS).map(([kind, label]) => el('option', { value: `decision:${kind}`, textContent: label })));
+    const note = el('input', { maxLength: 2000, placeholder: 'Note, required', ariaLabel: 'Note' }), problem = el('span', { className: 'muted', role: 'alert' });
+    const apply = el('button', { className: 'btn', type: 'button', textContent: 'Apply' });
+    apply.onclick = async () => {
+      apply.disabled = true;
+      const [kind, value] = action.value.split(':');
+      try {
+        await post(`/api/incidents/${incident.id}/${kind === 'state' ? 'state' : 'decisions'}`, kind === 'state' ? { state: value, note: note.value } : { kind: value, note: note.value });
+        await loadIncidents();
+      } catch (error) { problem.textContent = error.message; apply.disabled = false; }
+    };
+    return el('section', { className: 'investigation-session' },
+      el('h3', { textContent: `${incident.severity.toUpperCase()} · ${incident.state} · ${incident.title}` }),
+      el('p', { textContent: incident.summary }),
+      el('p', { className: 'muted', textContent: `Opened ${day(incident.created_at)}, changed ${day(incident.updated_at)}. Evidence: ${incident.evidence_ids.join(', ') || 'none'}` }),
+      incident.decisions.length ? el('ul', {}, ...incident.decisions.map((d) => el('li', { textContent: `${day(d.at)} · ${d.kind === 'state-transition' ? `${d.from} → ${d.to}` : DECISIONS[d.kind] ?? d.kind}: ${d.note}` }))) : null,
+      el('div', { className: 'runs' }, action, note, apply, problem));
+  }));
+}
+async function loadIncidents() {
+  try { renderIncidents(await get('/api/incidents')); }
+  catch (error) { $('incident-status').textContent = `Could not load incidents: ${error.message}`; }
+}
+function openIncident(title = '', evidence = []) {
+  $('incident-title').value = title;
+  $('incident-summary').value = '';
+  $('incident-severity').value = 'moderate';
+  $('incident-evidence').value = evidence.slice(0, 100).join('\n');
+  $('incident-problem').textContent = '';
+  $('incident-dialog').showModal();
+}
+const incidentButton = (title, evidence) => el('button', { className: 'btn', type: 'button', textContent: 'Open incident', onclick: () => openIncident(title, evidence) });
+$('incident-new').onclick = () => openIncident();
+$('incident-cancel').onclick = () => $('incident-dialog').close();
+$('load-incidents').onclick = loadIncidents;
+$('incident-create').onclick = async () => {
+  $('incident-create').disabled = true;
+  try {
+    await post('/api/incidents', { title: $('incident-title').value, summary: $('incident-summary').value, severity: $('incident-severity').value, evidence_ids: $('incident-evidence').value.split(/\s+/).filter(Boolean) });
+    $('incident-dialog').close();
+    await loadIncidents();
+  } catch (error) { $('incident-problem').textContent = `Not opened: ${error.message}`; } finally { $('incident-create').disabled = false; }
+};
+
 $('load-response-plans').onclick = async () => {
   const button = $('load-response-plans'); button.disabled = true;
   $('response-status').textContent = 'Building bounded, human-reviewed response plans…';
@@ -316,6 +378,7 @@ async function refresh() {
     renderNetworks(data);
     renderLearned(data.learned);
     renderIntel(data.events);
+    $('correlation-panel').hidden = $('response-panel').hidden = !data.cross_sensor;
     renderAdapt(data.adapt, data.totals.blocked);
     await networkMap.update(data, asked, get, current);
     if (!current()) return;
@@ -337,4 +400,5 @@ async function refresh() {
   } finally { busy--; }
 }
 refresh();
+loadIncidents();
 setInterval(() => { if (!document.hidden && !busy) refresh(); }, 2000); // a choice made by hand does not wait

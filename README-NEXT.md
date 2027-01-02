@@ -118,6 +118,16 @@ control and deletion policy.
 Set TRAP_SENSOR_ID to a stable identifier (1–80 letters, digits, dot, underscore or hyphen) for
 each sensor. The same value is attached to normalized events and used by federation.
 
+## Panels of the dashboard
+
+- Investigation timeline: the recent events by session. Each session has a button to open an incident with
+  its event IDs as evidence.
+- Incidents: open them, move them from open through investigating and contained to resolved, and record
+  notes and decisions. They are records only: nothing is blocked or contained from the dashboard.
+- Cross-sensor investigations and response plans need a federation collector, which is what sees one
+  visitor on several sensors. They show when its event log is on the same machine
+  (`data/federation/events/events.jsonl`, or TRAP_CORRELATED_EVENTS) and are hidden otherwise.
+
 ## Honeytokens and AI Lab
 
 Issue and inspect synthetic honeytokens using the deployment secret in data/secret:
