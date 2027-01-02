@@ -1,9 +1,32 @@
-import { appendFile, chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { endLine } from '../capture.js';
 
 const parse = (line) => { try { return JSON.parse(line); } catch { return null; } };
+const NEWLINE = Buffer.from('\n');
+const CHUNK = 256 * 1024;
+// A file that is full is trimmed below its limit, so the next events only have to be appended.
+const LOW_WATER = 0.9;
+
+// The lines of a file, a chunk at a time: the whole log is never in memory, and other
+// requests are served between two chunks. A line is only valid until the next one is asked for.
+async function* linesOf(handle) {
+  const chunk = Buffer.alloc(CHUNK);
+  let rest = Buffer.alloc(0);
+  for (;;) {
+    const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+    if (!bytesRead) break;
+    const data = rest.length ? Buffer.concat([rest, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+    let from = 0;
+    for (let end = data.indexOf(10); end >= 0; end = data.indexOf(10, from)) {
+      yield { bytes: data.subarray(from, end), ended: true };
+      from = end + 1;
+    }
+    rest = Buffer.from(data.subarray(from));
+  }
+  if (rest.length) yield { bytes: rest, ended: false };
+}
 
 export class EventSpool {
   constructor({ dir, maxBytes = 64 * 1024 * 1024, maxQueue = 4096, maxQueueBytes = 8 * 1024 * 1024, retentionDays = 30, pruneEveryMs = 60_000, now = Date.now } = {}) {
@@ -14,6 +37,9 @@ export class EventSpool {
     this.maxQueueBytes = maxQueueBytes;
     this.retentionDays = retentionDays;
     this.maxAgeMs = retentionDays * 86400_000;
+    // Expired events are removed in batches: the file is not rewritten for each one.
+    this.slackMs = Math.min(3600_000, this.maxAgeMs / 100);
+    this.oldest = Infinity;
     this.pruneEveryMs = pruneEveryMs;
     this.now = now;
     this.queue = [];
@@ -114,59 +140,100 @@ export class EventSpool {
     return this.writing;
   }
 
-  async pruneFile(maxBytes = this.maxBytes) {
-    if (this.lastPrunedAt !== null && this.bytes <= maxBytes && this.now() - this.lastPrunedAt < this.pruneEveryMs) return;
-    let source;
-    try { source = await readFile(this.file, 'utf8'); }
-    catch (error) {
-      if (error.code === 'ENOENT') { this.bytes = 0; this.retainedEvents = 0; this.resetIntelligence(); return; }
-      throw error;
-    }
-
-    const cutoff = this.now() - this.maxAgeMs;
-    const kept = [];
-    let total = 0;
-    for (const line of source.split('\n')) {
-      if (!line) continue;
-      const event = parse(line);
-      if (!event) continue;
-      const timestamp = Date.parse(event.occurred_at || '');
-      if (Number.isFinite(timestamp) && timestamp < cutoff) continue;
-      const bytes = Buffer.byteLength(line) + 1;
-      kept.push({ line, event, bytes });
-      total += bytes;
-    }
-    let firstKept = 0;
-    while (total > maxBytes && firstKept < kept.length) total -= kept[firstKept++].bytes;
-    const retained = kept.slice(firstKept);
-
-    const output = retained.map((item) => item.line).join('\n') + (retained.length ? '\n' : '');
-    if (output !== source) {
-      const temp = join(this.dir, '.events-' + randomUUID() + '.tmp');
-      try {
-        await writeFile(temp, output, { mode: 0o600 });
-        await chmod(temp, 0o600);
-        await rename(temp, this.file);
-      } catch (error) {
-        await rm(temp, { force: true }).catch(() => {});
-        throw error;
+  async pruneFile(room = this.maxBytes) {
+    const now = this.now(), cutoff = now - this.maxAgeMs;
+    if (this.lastPrunedAt !== null && this.bytes <= room) {
+      if (now - this.lastPrunedAt < this.pruneEveryMs) return;
+      // Nothing expired and nobody else touched the file: there is nothing to read.
+      if (this.oldest >= cutoff - this.slackMs && await this.fileSize() === this.bytes) {
+        this.lastPrunedAt = now;
+        this.error = null;
+        return;
       }
-    } else {
-      try { await chmod(this.file, 0o600); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    let source;
+    try { source = await open(this.file, 'r'); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      this.bytes = 0;
+      this.resetIntelligence();
+      this.lastPrunedAt = now;
+      return;
     }
 
-    this.bytes = Buffer.byteLength(output);
-    this.retainedEvents = 0;
+    // First pass: which lines stay, and how large they are.
+    const sizes = [];
+    let total = 0, changed = false;
+    try {
+      for await (const { bytes, ended } of linesOf(source)) {
+        const event = bytes.length ? parse(bytes.toString('utf8')) : null;
+        const timestamp = Date.parse(event?.occurred_at || '');
+        const size = !event || (Number.isFinite(timestamp) && timestamp < cutoff) ? 0 : bytes.length + 1;
+        if (!size || !ended) changed = true;
+        sizes.push(size);
+        total += size;
+      }
+    } finally { await source.close(); }
+    if (total > room) {
+      const target = Math.min(room, Math.floor(this.maxBytes * LOW_WATER));
+      for (let i = 0; total > target && i < sizes.length; i++) { total -= sizes[i]; sizes[i] = 0; }
+      changed = true;
+    }
+
+    // Second pass: count what stays, and write it out if anything goes.
     this.resetIntelligence();
-    for (const item of retained) this.remember(item.event);
+    if (changed) await this.rewrite(sizes);
+    else {
+      source = await open(this.file, 'r');
+      try { for await (const { bytes } of linesOf(source)) this.remember(parse(bytes.toString('utf8'))); }
+      finally { await source.close(); }
+      await chmod(this.file, 0o600);
+    }
+
+    this.bytes = total;
     this.lastPrunedAt = this.now();
     this.error = null;
   }
 
-  resetIntelligence() { this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map(), confidence: { count: 0, total: 0, buckets: [0, 0, 0, 0] } }; }
+  async rewrite(sizes) {
+    const temp = join(this.dir, '.events-' + randomUUID() + '.tmp');
+    const source = await open(this.file, 'r');
+    let target;
+    try {
+      target = await open(temp, 'wx', 0o600);
+      let parts = [], held = 0, index = 0;
+      const flush = async () => { if (held) await target.writeFile(Buffer.concat(parts)); parts = []; held = 0; };
+      for await (const { bytes } of linesOf(source)) {
+        if (!sizes[index++]) continue;
+        this.remember(parse(bytes.toString('utf8')));
+        parts.push(Buffer.from(bytes), NEWLINE);
+        held += bytes.length + 1;
+        if (held >= CHUNK) await flush();
+      }
+      await flush();
+      await target.close();
+      await chmod(temp, 0o600);
+      await rename(temp, this.file);
+    } catch (error) {
+      await target?.close().catch(() => {});
+      await rm(temp, { force: true }).catch(() => {});
+      // The counts are of a file that was not written: read it again next time.
+      this.lastPrunedAt = null;
+      throw error;
+    } finally { await source.close(); }
+  }
+
+  async fileSize() {
+    try { return (await stat(this.file)).size; }
+    catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
+  }
+
+  resetIntelligence() { this.retainedEvents = 0; this.oldest = Infinity; this.intelligence = { honeytokens: 0, visitors: new Map(), techniques: new Map(), confidence: { count: 0, total: 0, buckets: [0, 0, 0, 0] } }; }
 
   remember(event) {
     if (!event || typeof event !== 'object') return;
+    const timestamp = Date.parse(event.occurred_at || '');
+    if (timestamp < this.oldest) this.oldest = timestamp;
     const activity = event.activity || {};
     if (activity.honeytoken_scope) this.intelligence.honeytokens++;
     if (event.visitor?.kind) this.intelligence.visitors.set(event.visitor.kind, (this.intelligence.visitors.get(event.visitor.kind) || 0) + 1);

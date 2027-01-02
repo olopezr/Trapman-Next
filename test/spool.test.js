@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, stat, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventSpool } from '../src/events/spool.js';
@@ -44,6 +44,64 @@ test('event spool prunes expired records and rolls oldest records when the byte 
     assert.ok(Buffer.byteLength(saved) <= Buffer.byteLength(line));
     assert.equal(spool.stats().retainedEvents, 1);
     assert.equal(spool.stats().intelligence.techniques[0].id, 'T1595');
+    await spool.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const record = (id, at = Date.now()) => ({ id: String(id).padStart(4, '0'), occurred_at: new Date(at).toISOString(), activity: {} });
+const ids = async (file) => (await readFile(file, 'utf8')).trim().split('\n').map((line) => JSON.parse(line).id);
+
+test('a full event spool is trimmed below its limit, then only appended to', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-spool-full-'));
+  const file = join(dir, 'events.jsonl');
+  const size = Buffer.byteLength(JSON.stringify(record(0)) + '\n');
+  try {
+    // More than one chunk, so that lines cross the chunk borders.
+    const held = 5000;
+    await writeFile(file, Array.from({ length: held }, (_, i) => JSON.stringify(record(i)) + '\n').join(''));
+    const spool = await new EventSpool({ dir, maxBytes: held * size }).load();
+    const push = async (id) => { spool.push(record(id)); while (spool.writing) await spool.writing; };
+    const before = (await stat(file)).ino;
+    await push(held);
+    const trimmed = (await stat(file)).ino;
+    assert.notEqual(trimmed, before);
+    assert.equal(spool.stats().retainedEvents, Math.floor(held * 0.9) + 1);
+    for (let i = 1; i <= 20; i++) await push(held + i);
+    assert.equal((await stat(file)).ino, trimmed, 'no rewrite while there is room');
+    const kept = await ids(file);
+    assert.equal(kept.length, spool.stats().retainedEvents);
+    assert.equal(kept[0], '0500');
+    assert.equal(kept.at(-1), '5020');
+    assert.equal(spool.stats().bytes, (await stat(file)).size);
+    await spool.close();
+    assert.equal((await stat(file)).ino, trimmed, 'closing rewrites nothing either');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('expired events are removed in batches, and a file changed by hand is read again', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'trap-spool-idle-'));
+  const file = join(dir, 'events.jsonl');
+  let now = Date.parse('2027-01-03T00:00:00.000Z');
+  try {
+    const spool = await new EventSpool({ dir, retentionDays: 1, now: () => now }).load();
+    spool.push(record(1, now)); while (spool.writing) await spool.writing;
+    const first = (await stat(file)).ino;
+    now += 86400_000 + 60_000;
+    await spool.prune();
+    assert.equal((await stat(file)).ino, first, 'just expired: waits for the next batch');
+    now += 3600_000;
+    await spool.prune();
+    assert.equal(spool.stats().retainedEvents, 0);
+    assert.equal(spool.stats().bytes, 0);
+    await writeFile(file, JSON.stringify(record(2, now)) + '\nhalf a li');
+    now += 60_000;
+    await spool.prune();
+    assert.deepEqual(await ids(file), ['0002']);
+    assert.equal(spool.stats().retainedEvents, 1);
     await spool.close();
   } finally {
     await rm(dir, { recursive: true, force: true });
