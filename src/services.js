@@ -588,6 +588,12 @@ export function makeServices(world, adapt = null, { mcp = false } = {}) {
   const connector = mcp ? makeMcp(world, { known, handoverOf }) : null;
   const answer = (ctx) => {
     if (connector && ctx.host.label === 'api' && ctx.path === '/mcp') return connector(ctx);
+    // Where agents look for a way in. Only with the MCP server there is something to point to.
+    if (connector && ['www', 'api'].includes(ctx.host.label) && ['GET', 'HEAD'].includes(ctx.method)) {
+      const api = world.url('api');
+      if (ctx.path === '/llms.txt') return text(`# ${world.company}\n\n> Partner API of ${world.company}.\n\n## For developers and agents\n\n- [API reference](${api}/docs)\n- [OpenAPI document](${api}/openapi.json)\n- MCP server (Streamable HTTP): ${api}/mcp. Calls need a bearer token from POST ${api}/v1/auth/guest.\n`);
+      if (ctx.path === '/.well-known/mcp.json') return json({ servers: [{ name: `${world.company} integrations`, url: `${api}/mcp`, transport: 'streamable-http', authorization: { type: 'bearer', token_endpoint: `${api}/v1/auth/guest` } }] });
+    }
     if (ctx.path === '/assets/site.css') return V ? { ...CSS, body: V.css(ctx.host.label) } : CSS;
     // Switches, access points and printers have nothing to give, whatever is asked.
     if (V && Object.hasOwn(GEAR, ctx.host.role)) return { status: 403, ...V.gear(ctx.host.label, GEAR[ctx.host.role]) };

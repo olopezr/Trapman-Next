@@ -9,6 +9,9 @@ const SCANNER_PROBE = /^\/(?:nice ports,\/trinity\.txt\.bak|hnap1|evox\/about|sd
 // One long name without meaning, such as /kq7x2m9fj4wz: letters and digits change over and over.
 const randomName = (path) => /^\/[a-z0-9]{12,40}$/.test(path) && (path.slice(1).match(/[a-z](?=\d)|\d(?=[a-z])/g)?.length ?? 0) >= 4;
 
+// Where software that drives a model looks for a way in.
+const AGENT_SURFACE = /^\/(?:llms(?:-full)?\.txt|mcp|\.well-known\/(?:mcp(?:\.json)?|agent(?:-card)?\.json|ai-plugin\.json))\/?$/;
+
 function validEvent(event) {
   return event && typeof event === 'object' && !Array.isArray(event);
 }
@@ -46,6 +49,18 @@ export function analyzeSessionBehavior(events) {
     if (method && !USUAL_METHODS.has(method)) probes.add(`method ${method}`);
     const path = normalizedPath(event);
     if (CANARY_PATH.test(path) || SCANNER_PROBE.test(path) || randomName(path)) probes.add(path);
+  }
+
+  const surfaces = [...new Set(paths.filter((path) => AGENT_SURFACE.test(path)))];
+  if (surfaces.length) {
+    findings.push({
+      id: 'ai-agent-surface',
+      category: 'discovery',
+      severity: 'low',
+      confidence: surfaces.length >= 2 ? 0.65 : 0.5,
+      evidence: { distinctAgentPaths: surfaces.length },
+      explanation: 'Asked for files or endpoints meant for AI agents; scanners look for them too.'
+    });
   }
 
   if (probes.size >= 2) {
