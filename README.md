@@ -49,7 +49,7 @@ TRAP_COMPACT=1 npm run suspect   # a crawl of a copy in memory, for what gives t
 Run the tests with `npm test`, or run the whole thing in a container:<sup>[3](#thanks)</sup>
 
 ```bash
-docker compose up --build
+docker compose -f compose.yml -f compose.publish.yml up --build   # why two files: README-NEXT.md
 ```
 
 The container shows no token in its log. Make one for the dashboard from a second terminal:

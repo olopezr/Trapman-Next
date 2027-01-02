@@ -49,17 +49,20 @@ jobs:
         run: docker compose --profile siem --profile federation --profile wazuh config --quiet
       - name: Build all container profiles
         run: docker compose --profile siem --profile federation --profile wazuh build
-      - name: Ports of the internal network (for the record)
+      - name: Without compose.publish.yml no port is published
         run: |
           docker compose up -d trapman trapman-decoys
           sleep 5
           docker compose ps --format '{{.Service}} {{.Ports}}'
-          curl -s -m 5 -o /dev/null -w 'maze %{http_code}\n' -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/ || echo 'maze not reachable'
+          if curl -s -m 5 -o /dev/null -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/; then echo 'reachable without compose.publish.yml: update the README'; exit 1; fi
           docker compose down -v
       - name: With compose.publish.yml a decoy connection reaches the event log, and nothing gets out
         run: |
           compose() { docker compose -f compose.yml -f compose.publish.yml "$@"; }
           compose up -d trapman trapman-decoys
+          # The host rules of README-NEXT.md: visitors still get in, nothing starts from inside.
+          sudo iptables -I DOCKER-USER -i trapman0 ! -o trapman0 -m conntrack --ctstate NEW -j DROP
+          sudo iptables -I INPUT -i trapman0 -m conntrack --ctstate NEW -j DROP
           for i in $(seq 1 30); do
             curl -s -m 3 -o /dev/null -H 'Host: tarnwick.localhost' http://127.0.0.1:8088/ && break
             sleep 1

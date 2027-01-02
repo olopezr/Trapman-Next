@@ -47,7 +47,17 @@ docker compose config --quiet
 Start the default HTTP honeypot and protocol decoys:
 
 ~~~bash
-docker compose up --build
+docker compose -f compose.yml -f compose.publish.yml up --build
+~~~
+
+The network of `compose.yml` alone is internal: nothing leaves it, and Docker publishes none of its
+ports either, so no visitor gets in. `compose.publish.yml` (Docker Compose 2.24 or later) turns it into
+a bridge without address translation, which is not a firewall. On the host, also drop what the
+containers start themselves, and make these rules survive a restart:
+
+~~~bash
+sudo iptables -I DOCKER-USER -i trapman0 ! -o trapman0 -m conntrack --ctstate NEW -j DROP
+sudo iptables -I INPUT -i trapman0 -m conntrack --ctstate NEW -j DROP
 ~~~
 
 The example publishes host ports on 127.0.0.1 only. To expose sensors, change the host bindings
