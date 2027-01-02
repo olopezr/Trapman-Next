@@ -69,6 +69,7 @@ services:
     profiles: [federation]
     build: .
     command: ["node", "scripts/collector.js"]
+    restart: unless-stopped
     environment:
       TRAP_FEDERATION_SECRET: ${TRAP_FEDERATION_SECRET:-}
       TRAP_COLLECTOR_HOST: 0.0.0.0
@@ -167,7 +168,7 @@ services:
       - wazuh-output:/output
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size:8m
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m

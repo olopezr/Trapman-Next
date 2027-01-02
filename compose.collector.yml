@@ -1,0 +1,11 @@
+# The collector of compose.yml sits on the internal network, where Docker publishes no port. A
+# sensor on another machine needs one: add this file to get 127.0.0.1:9192 on the collector host,
+# for the reverse proxy that does TLS there.
+#   docker compose -f compose.yml -f compose.collector.yml --profile federation up --build federation-collector
+services:
+  federation-collector:
+    networks: !override [trapman-isolated, federation-ingress]
+networks:
+  federation-ingress:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
