@@ -175,6 +175,33 @@ services:
     cpus: 0.5
     pids_limit: 32
     networks: [trapman-isolated]
+  blocklist:
+    profiles: [blocklist]
+    build:
+      context: .
+      dockerfile: siem-forwarder/Dockerfile
+    command: ["node", "scripts/blocklist.js"]
+    restart: unless-stopped
+    environment:
+      TRAP_BLOCKLIST_SOURCE: /data/events-v1/events.jsonl
+      TRAP_BLOCKLIST_OUTPUT: /output/blocklist.txt
+      TRAP_BLOCKLIST_INTERVAL_MS: ${TRAP_BLOCKLIST_INTERVAL_MS:-60000}
+      TRAP_BLOCKLIST_DAYS: ${TRAP_BLOCKLIST_DAYS:-7}
+      TRAP_BLOCKLIST_MIN_ATTACKS: ${TRAP_BLOCKLIST_MIN_ATTACKS:-3}
+      TRAP_BLOCKLIST_ALLOW: ${TRAP_BLOCKLIST_ALLOW:-}
+    volumes:
+      - trap-data:/data:ro
+      - blocklist-output:/output
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 32
+    network_mode: none
+
 networks:
   trapman-isolated:
     internal: true
@@ -188,3 +215,4 @@ volumes:
   wazuh-state:
   wazuh-output:
   federation-state:
+  blocklist-output:
