@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 
 function publicAddress(value) {
@@ -29,38 +29,71 @@ function publicAddress(value) {
   return false;
 }
 
+// A listener on an IPv6 socket reports an IPv4 peer as ::ffff:a.b.c.d.
+const addressOf = (event) => String(event?.source?.ip || '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+
+// What one event proves about its address. Null: the address can be forged (the DNS decoy
+// answers over UDP), so it must not end up in a list about somebody.
+export function evidenceOf(event) {
+  if (event?.activity?.decoy?.service === 'dns') return null;
+  const techniques = (Array.isArray(event?.activity?.techniques) ? event.activity.techniques : []).filter((t) => /^T\d{4}(?:\.\d{3})?$/.test(String(t?.id)));
+  return {
+    ip: addressOf(event),
+    honeytoken: !!event?.activity?.honeytoken_scope,
+    // Recognised in the request itself, not guessed from a path.
+    attack: techniques.some((t) => (t.id === 'T1190' && t.confidence >= 0.75) || t.id === 'T1110'),
+    techniques: techniques.map((t) => t.id)
+  };
+}
+
+// The same observation gets the same id, so that a second export is not a second indicator.
+function stableId(type, name) {
+  const h = createHash('sha256').update('trapman-next:' + type + ':' + name).digest('hex');
+  const variant = ((parseInt(h[16], 16) & 3) | 8).toString(16);
+  return `${type}--${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+const VALID_MS = 30 * 86_400_000;
+
 export function buildStixBundle(events, { now = Date.now(), includePrivate = false } = {}) {
-  const timestamp = new Date(now).toISOString();
-  const identityId = 'identity--' + randomUUID();
+  // An object that keeps its id must keep its content: the identity never changes.
+  const since = '2026-01-01T00:00:00.000Z';
+  const identityId = stableId('identity', 'sensor');
   const identity = {
     type: 'identity', spec_version: '2.1', id: identityId,
-    created: timestamp, modified: timestamp,
+    created: since, modified: since,
     name: 'Trapman Next', identity_class: 'system'
   };
   const observations = new Map();
   for (const event of Array.isArray(events) ? events : []) {
-    const ip = String(event?.source?.ip || '');
-    if (isIP(ip) === 0 || (!includePrivate && !publicAddress(ip))) continue;
+    const seen = evidenceOf(event);
+    if (!seen || isIP(seen.ip) === 0 || (!includePrivate && !publicAddress(seen.ip))) continue;
     const occurred = Date.parse(event.occurred_at || '') || now;
-    const item = observations.get(ip) || { first: occurred, last: occurred, count: 0 };
+    const item = observations.get(seen.ip) || { first: occurred, last: occurred, count: 0, honeytoken: false, attack: false, techniques: new Set() };
     item.first = Math.min(item.first, occurred);
     item.last = Math.max(item.last, occurred);
     item.count++;
-    observations.set(ip, item);
+    item.honeytoken ||= seen.honeytoken;
+    item.attack ||= seen.attack;
+    for (const id of seen.techniques) item.techniques.add(id);
+    observations.set(seen.ip, item);
   }
   const indicators = [...observations].map(([ip, item]) => {
     const family = isIP(ip) === 6 ? 'ipv6-addr' : 'ipv4-addr';
     const created = new Date(item.first).toISOString();
     return {
-      type: 'indicator', spec_version: '2.1', id: 'indicator--' + randomUUID(),
+      type: 'indicator', spec_version: '2.1', id: stableId('indicator', ip + '|' + created),
       created, modified: new Date(item.last).toISOString(),
       name: 'Source address observed by Trapman Next',
       description: 'Observed contacting a defensive low-interaction honeypot. This observation is not proof of malicious ownership or attribution.',
       indicator_types: ['anomalous-activity'],
       pattern: "[" + family + ":value = '" + ip + "']",
       pattern_type: 'stix', pattern_version: '2.1',
-      valid_from: created, created_by_ref: identityId,
-      confidence: 35, labels: ['honeypot-observed', 'trapman-next'],
+      // Addresses change hands: an old observation stops counting.
+      valid_from: created, valid_until: new Date(item.last + VALID_MS).toISOString(),
+      created_by_ref: identityId,
+      confidence: item.honeytoken ? 60 : item.attack ? 50 : 35, labels: ['honeypot-observed', 'trapman-next'],
+      ...(item.techniques.size ? { external_references: [...item.techniques].sort().map((id) => ({ source_name: 'mitre-attack', external_id: id })) } : {}),
       x_trapman_observation_count: item.count
     };
   });

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { buildStixBundle } from '../src/intel/stix.js';
+import { parseEvent } from '../src/events/cursor.js';
 
 const source = process.argv[2];
 const destination = process.argv[3];
@@ -8,7 +9,7 @@ if (!source) {
   process.exit(2);
 }
 const text = await readFile(source, 'utf8');
-const events = text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+const events = text.split('\n').map(parseEvent).filter(Boolean);
 const bundle = buildStixBundle(events);
 const output = JSON.stringify(bundle, null, 2) + '\n';
 if (destination) await writeFile(destination, output, { mode: 0o600 });

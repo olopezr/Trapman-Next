@@ -299,7 +299,8 @@ By default, the exporter includes only public IP addresses and excludes private,
 carrier-grade NAT, link-local, multicast, documentation and selected special-use ranges.
 Indicators use the STIX anomalous-activity type with modest confidence and a description that
 explicitly disclaims attribution. They are observations for analyst review, not verified
-malicious infrastructure.
+malicious infrastructure. An indicator keeps its id from one export to the next, stops being valid
+30 days after the address was last seen, and names the ATT&CK techniques observed.
 
 Push a STIX envelope to a TAXII 2.1 collection:
 
@@ -313,6 +314,24 @@ npm run taxii-push -- data/events-v1/events.jsonl
 The client posts the TAXII 2.1 envelope, then polls the returned status resource while it is
 pending and reports per-object failures. HTTPS is required except for loopback development
 servers. The authentication scheme is deployment-specific.
+
+## Blocklist
+
+The automated part of the response is a list, and nothing here applies it:
+
+~~~bash
+npm run blocklist -- data/events-v1/events.jsonl blocklist.txt
+docker compose --profile blocklist up --build   # keeps /output/blocklist.txt current
+~~~
+
+An address gets on the list when it used a planted credential, or when `TRAP_BLOCKLIST_MIN_ATTACKS`
+(3) of its requests carried an attack that the maze recognised, within `TRAP_BLOCKLIST_DAYS` (7).
+It leaves by itself after that time. Private and reserved ranges and the DNS decoy (UDP, forgeable)
+never count. Put your own monitoring, partners and scanners in `TRAP_BLOCKLIST_ALLOW` (addresses or
+CIDR ranges). The reasons are in `blocklist.txt.reasons.json`.
+
+Read that file before a firewall takes the list on its own. One address can be many people (NAT,
+VPN, Tor), and on a federation collector a sensor that was taken over can report any address.
 
 ## Security and operating limits
 

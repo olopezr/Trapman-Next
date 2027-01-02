@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { buildStixBundle } from '../src/intel/stix.js';
+import { parseEvent } from '../src/events/cursor.js';
 
 const source = process.argv[2];
 const endpoint = process.env.TRAP_TAXII_COLLECTION_URL;
@@ -21,7 +22,7 @@ if (collectionPath === url.pathname) {
 }
 
 const text = await readFile(source, 'utf8');
-const events = text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+const events = text.split('\n').map(parseEvent).filter(Boolean);
 const bundle = buildStixBundle(events);
 const response = await fetch(url, {
   method: 'POST',

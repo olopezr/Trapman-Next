@@ -46,9 +46,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate Compose model
-        run: docker compose --profile siem --profile federation --profile wazuh config --quiet
+        run: docker compose --profile siem --profile federation --profile wazuh --profile blocklist config --quiet
       - name: Build all container profiles
-        run: docker compose --profile siem --profile federation --profile wazuh build
+        run: docker compose --profile siem --profile federation --profile wazuh --profile blocklist build
       - name: Without compose.publish.yml no port is published
         run: |
           docker compose up -d trapman trapman-decoys
@@ -95,4 +95,8 @@ jobs:
           done
           [ -n "$found" ] || { compose logs --tail 50; exit 1; }
           [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:9192/v1/batches)" = 400 ]
-          compose down -v
+          # The blocklist sidecar can read the events and write its list.
+          compose --profile blocklist up -d blocklist
+          sleep 5
+          compose --profile blocklist exec -T blocklist test -f /output/blocklist.txt
+          compose --profile blocklist down -v
