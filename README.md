@@ -259,6 +259,17 @@ scroll to zoom. Every visited host counts, and twelve pages are kept for each.
 after a pause of a minute or more. Earlier runs and the total stay selectable. The log is only added to: a run
 is one extra line in it. A visitor keeps its depth, since that is its place in the maze.
 
+## Incident response
+
+The authenticated dashboard exposes a bounded, persistent incident register. It is intentionally an analyst workflow, not an autonomous containment system.
+
+- `GET /api/incidents?limit=100` lists up to 500 incidents.
+- `POST /api/incidents` creates an incident with `title`, `summary`, optional `severity` (`low`, `moderate`, `high`, `critical`) and optional `evidence_ids`.
+- `POST /api/incidents/<id>/state` changes state using `state` and a mandatory `note`. Allowed transitions are `open → investigating → contained → resolved`; `investigating → open` and `contained → investigating` are also allowed.
+- `POST /api/incidents/<id>/decisions` records a mandatory analyst note and an optional decision kind (`analyst-note`, `containment-approved`, `containment-rejected`, `closure-approved`).
+
+Every state change and decision is persisted with an audit entry. The store is kept in `data/incidents/`, is bounded (500 incidents, 200 decisions/audit entries per incident by default; the oldest entries go first) and uses atomic file replacement and restrictive file permissions. A change counts only once it is on disk. If the stored data is invalid, the register is switched off (`503`) and the file is left as it is, while the honeypot keeps running. The current dashboard has one shared token, so this is single-admin authorization, not role-based access control. Decision labels record human intent only: they do not execute playbooks, contact SIEM/SOAR systems, isolate hosts or block traffic. Validate external integrations and introduce separately authenticated roles before using it as a production incident-management system.
+
 ## Settings (environment)
 
 | Name | Default | |
