@@ -41,7 +41,7 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   // A register that cannot be read is left untouched and switched off: it must not take the maze down.
   const incidentStore = persist ? await new IncidentStore({ dir: join(cfg.dataDir, 'incidents') }).load()
     .catch((e) => { console.error(`Incident register not loaded: ${e.message}`); return null; }) : null;
-  const dash = createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
+  const dash = createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company, correlatedFile: cfg.correlatedEvents });
   const port = await listen(trap, cfg.port, cfg.host);
   const dashPort = await listen(dash, cfg.dashPort, cfg.dashHost);
   // The protocol decoys run apart; what they saw joins the same event spool.

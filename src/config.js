@@ -67,6 +67,8 @@ export function loadConfig(env = process.env) {
     rate: number(env, 'TRAP_RATE', 25, 0.1, 10000), burst: number(env, 'TRAP_BURST', 80, 1, 100000),
     maxActive: number(env, 'TRAP_MAX_ACTIVE', 300, 1, 10000, true), delayMs: number(env, 'TRAP_DELAY_MS', 250, 0, 5000),
     maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
+    // The log of a federation collector on this machine, for the panels that need several sensors.
+    correlatedEvents: env.TRAP_CORRELATED_EVENTS || join(dataDir, 'federation', 'events', 'events.jsonl'),
     eventMaxBytes: number(env, 'TRAP_EVENT_MAX_MB', 64, 1, 4096) * 1024 * 1024,
     eventRetentionDays: number(env, 'TRAP_EVENT_RETENTION_DAYS', 30, 1, 3650, true),
     // Off by default: the full record holds personal data of whoever sends it.

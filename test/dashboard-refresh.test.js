@@ -31,7 +31,9 @@ test('only the latest refresh can update the dashboard', async () => {
     document: { getElementById: get, createElement: () => new Element() },
     AbortSignal, networkMap: { async update() {} }, setInterval() {},
     location: { reload() { reloads++; } },
-    fetch: (url) => new Promise((resolve, reject) => pending.push({ url, resolve, reject })),
+    // The incidents are read once, on their own: they are no part of the refresh.
+    fetch: (url) => url === '/api/incidents' ? Promise.resolve({ ok: true, json: async () => [] })
+      : new Promise((resolve, reject) => pending.push({ url, resolve, reject })),
   }, { filename: 'dashboard.client.js' });
 
   const take = (url) => {

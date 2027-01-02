@@ -1,6 +1,6 @@
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { lastLines } from './events/tail.js';
 import { buildInvestigationTimeline } from './intel/timeline.js';
 import { buildCrossSensorView } from './intel/correlation-view.js';
 import { buildInvestigationResponsePlans } from './intel/response-plan.js';
@@ -15,7 +15,8 @@ const mapJs = readFileSync(new URL('./map.client.js', import.meta.url));
 // Room for the largest incident: a 2000 character summary and 100 evidence IDs, also when escaped.
 const INCIDENT_BODY = 128 * 1024;
 
-export function createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall, domain = '', company = '' }) {
+export function createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall, domain = '', company = '', correlatedFile = null }) {
+  const collected = () => !!correlatedFile && existsSync(correlatedFile);
   const answer = (req, res) => {
     const send = (status, type, body, more = {}) => res.writeHead(status, {
       ...more,
@@ -85,58 +86,48 @@ export function createDashboard({ access, telemetry, capture, eventSpool, incide
     if (path === '/') return send(200, 'text/html; charset=utf-8', html);
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
-    if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, events: eventSpool?.stats() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, events: eventSpool?.stats() ?? null, cross_sensor: collected(), adapt: { ...adapt?.state(), firewall } }); }
     if (path === '/api/incidents') {
       if (!incidentStore) return send(503, 'text/plain', 'Incident response is unavailable\n');
       const requested = Number(url.searchParams.get('limit') || 100);
       const limit = Number.isFinite(requested) ? Math.max(1, Math.min(500, Math.floor(requested))) : 100;
       return json(incidentStore.list({ limit }));
     }
-    if (path === '/api/investigations') {
-      if (!eventSpool?.file) return json(null);
-      const requested = Number(url.searchParams.get('limit') || 2000);
-      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(5000, Math.floor(requested))) : 2000;
-      readFile(eventSpool.file, 'utf8').then((raw) => {
-        const lines = raw.split('\n').filter(Boolean).slice(-limit);
+    const bounded = (fallback, max) => {
+      const requested = Number(url.searchParams.get('limit') || fallback);
+      return Number.isFinite(requested) ? Math.max(1, Math.min(max, Math.floor(requested))) : fallback;
+    };
+    // The last events of a log, answered as `view` sees them.
+    const recent = (file, limit, view) => {
+      lastLines(file, limit).then((lines) => {
         const events = [];
         let malformed = 0;
         for (const line of lines) {
           try { events.push(JSON.parse(line)); } catch { malformed++; }
         }
+        send(200, 'application/json', JSON.stringify(view(events, malformed)));
+      }).catch((error) => { if (error.code === 'ENOENT') return json(null); failed(res, error); });
+      return undefined;
+    };
+    if (path === '/api/investigations') {
+      if (!eventSpool?.file) return json(null);
+      const limit = bounded(2000, 5000);
+      return recent(eventSpool.file, limit, (events, malformed) => {
         const timeline = buildInvestigationTimeline(events, { maxEvents: limit, maxSessions: 5000 });
         timeline.summary.malformed_json_lines = malformed;
         timeline.sessions = timeline.sessions.sort((a, b) => a.last_seen.localeCompare(b.last_seen)).slice(-50).reverse();
-        send(200, 'application/json', JSON.stringify(timeline));
-      }).catch((error) => {
-        if (error.code === 'ENOENT') return json(null);
-        failed(res, error);
+        return timeline;
       });
-      return undefined;
     }
-    if (path === '/api/correlations') {
-      if (!eventSpool?.file) return json(null);
-      const requested = Number(url.searchParams.get('limit') || 5000);
-      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(100000, Math.floor(requested))) : 5000;
-      readFile(eventSpool.file, 'utf8').then((raw) => {
-        const lines = raw.split(/\r?\n/).filter(Boolean).slice(-limit);
-        const events = [];
-        for (const line of lines) { try { events.push(JSON.parse(line)); } catch { /* malformed lines are ignored */ } }
-        send(200, 'application/json', JSON.stringify(buildCrossSensorView(events, { maxEvents: limit, maxGroups: 100 })));
-      }).catch((error) => { if (error.code === 'ENOENT') return json(null); failed(res, error); });
-      return undefined;
-    }
-    if (path === '/api/response-plans') {
-      if (!eventSpool?.file) return json(null);
-      const requested = Number(url.searchParams.get('limit') || 5000);
-      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(100000, Math.floor(requested))) : 5000;
-      readFile(eventSpool.file, 'utf8').then((raw) => {
-        const lines = raw.split(/\r?\n/).filter(Boolean).slice(-limit);
-        const events = [];
-        for (const line of lines) { try { events.push(JSON.parse(line)); } catch { /* malformed lines are ignored */ } }
+    if (path === '/api/correlations' || path === '/api/response-plans') {
+      // Only a federation collector says who was seen on several sensors: its log, if it is here.
+      const file = collected() ? correlatedFile : eventSpool?.file;
+      if (!file) return json(null);
+      const limit = bounded(5000, 100000);
+      return recent(file, limit, (events) => {
         const correlated = buildCrossSensorView(events, { maxEvents: limit, maxGroups: 100 });
-        send(200, 'application/json', JSON.stringify(buildInvestigationResponsePlans(correlated.investigations, { maxPlans: 100 })));
-      }).catch((error) => { if (error.code === 'ENOENT') return json(null); failed(res, error); });
-      return undefined;
+        return path === '/api/correlations' ? correlated : buildInvestigationResponsePlans(correlated.investigations, { maxPlans: 100 });
+      });
     }
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
