@@ -36,8 +36,15 @@ export class Access {
   }
   logout() { return `${this.name(this.hash)}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict`; }
   allows(cookies = '', now = Date.now()) {
-    const { hash } = this, name = hash && `${this.name(hash)}=`;
-    const m = name && /^(\d{1,15})\.([0-9a-f]{64})$/.exec(cookies.split(/; */).find((c) => c.startsWith(name))?.slice(name.length) ?? '');
-    return !!m && Number(m[1]) > now && same(this.sign(hash, m[1]), m[2]);
+    const { hash } = this;
+    if (!hash || typeof cookies !== 'string') return false;
+    const name = `${this.name(hash)}=`;
+    for (const part of cookies.split(';')) {
+      const c = part.trim();
+      if (!c.startsWith(name)) continue;
+      const m = /^(\d{1,15})\.([0-9a-f]{64})$/.exec(c.slice(name.length));
+      if (m && Number(m[1]) > now && same(this.sign(hash, m[1]), m[2])) return true;
+    }
+    return false;
   }
 }

@@ -16,6 +16,14 @@ test('the epoch is a day that exists, and is not moved to another one', () => {
   for (const wrong of ['2026-02-30', '2027-02-29', '2026-04-31', '2026-13-01', '02/30/2026', 'Dec 20 2026']) assert.throws(() => loadConfig({ TRAP_EPOCH: wrong }), /TRAP_EPOCH/, wrong);
 });
 
+test('the domain is a name a resolver will take, label by label', () => {
+  assert.equal(loadConfig({ TRAP_DOMAIN: 'Example.COM' }).domain, 'example.com');
+  assert.equal(loadConfig({ TRAP_DOMAIN: `${'a'.repeat(63)}.example.com` }).domain.length, 75);
+  for (const wrong of ['-bad.example.com', 'bad-.example.com', `${'a'.repeat(64)}.example.com`, `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(63)}.com`, 'localhost', 'a..example.com']) {
+    assert.throws(() => loadConfig({ TRAP_DOMAIN: wrong }), /TRAP_DOMAIN/, wrong);
+  }
+});
+
 test('ports and the request count are whole numbers, a rate may be a fraction', () => {
   for (const name of ['TRAP_PORT', 'TRAP_PUBLIC_PORT', 'DASH_PORT', 'TRAP_MAX_ACTIVE']) assert.throws(() => loadConfig({ [name]: '10.5' }), new RegExp(name), name);
   assert.equal(loadConfig({ TRAP_RATE: '0.5' }).rate, 0.5);

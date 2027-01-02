@@ -35,7 +35,11 @@ export function loadConfig(env = process.env) {
   const sensorId = env.TRAP_SENSOR_ID || 'local';
   if (!/^[a-zA-Z0-9._-]{1,80}$/.test(sensorId)) throw new Error('TRAP_SENSOR_ID must use 1-80 letters, digits, dot, underscore or hyphen');
   const domain = (env.TRAP_DOMAIN || 'tarnwick.localhost').toLowerCase();
-  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) throw new Error('TRAP_DOMAIN must be a domain name');
+  // A label is 1 to 63 characters and may not start or end with a hyphen, and
+  // the whole name fits in 253: the base of every host in the maze must be a
+  // name a resolver will take, or the mistake surfaces as dead hosts instead.
+  const labels = domain.split('.');
+  if (domain.length > 253 || labels.length < 2 || labels.some((l) => !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) throw new Error('TRAP_DOMAIN must be a domain name');
   const scheme = env.TRAP_SCHEME || 'http';
   if (!['http', 'https'].includes(scheme)) throw new Error('TRAP_SCHEME must be http or https');
   const epoch = env.TRAP_EPOCH || '2026-12-20';
