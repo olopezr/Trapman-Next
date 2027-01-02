@@ -1,10 +1,10 @@
 const list = (value) => (Array.isArray(value) ? value : []);
 
-// How much a request is worth looking at, from 0 to 10. A stolen token of the maze is the
-// surest sign; an unremarkable request is the floor.
+// How much a request is worth looking at, from 0 to 10. A planted credential that gets used is
+// the surest sign; an unremarkable request is the floor.
 export function severity(event) {
   const ids = new Set(list(event.activity?.techniques).map((t) => t?.id));
-  if (event.activity?.honeytoken_scope || ids.has('T1078')) return 8;
+  if (event.activity?.honeytoken_scope || event.activity?.planted_token || ids.has('T1078')) return 8;
   if (ids.has('T1190')) return 6;
   if (ids.has('T1552') || ids.has('T1110') || event.activity?.blocked || event.visitor?.kind === 'agent-or-hands-on') return 5;
   return 3;
@@ -30,6 +30,7 @@ export function toEcs(event) {
     },
     labels: {
       trapman_session: event.session_id, decoy_authenticated: !!event.activity?.authenticated_decoy, blocked: !!event.activity?.blocked,
+      planted_token_used: !!event.activity?.planted_token,
       ...optional('trapman_visitor_kind', event.visitor?.kind), ...optional('trapman_visitor_confidence', event.visitor?.confidence),
       ...optional('trapman_honeytoken_scope', event.activity?.honeytoken_scope),
       ...(findings.length ? { trapman_findings: findings.join(',') } : {}),

@@ -18,7 +18,7 @@ SSH, mail, database or industrial-control server.
   heuristic hypotheses, not proof of compromise, attribution or actor identity.
 - Scoped synthetic honeytokens with CLI issue/inspect and request-time detection. Only the token
   scope is retained in the normalized event; the raw honeytoken is not exported.
-- Rust low-interaction protocol decoys with a fixed worker pool and bounded connection queue:
+- Rust low-interaction protocol decoys with limited connections per source and port:
   SSH, SMTP, IMAP, MySQL, Modbus/TCP, PostgreSQL, Redis and DNS, each refusing like an ordinary server
   and logging the probes (see protocol-emulators/README.md).
 - HMAC-signed sensor federation with a sender, per-sensor key support, durable replay state,
@@ -78,8 +78,8 @@ deliberately and enforce an upstream firewall/network segment. Do not expose the
 | 5353/UDP | DNS REFUSED | Recursive resolution, zones, forwarding |
 
 The emulators do not execute commands, authenticate real accounts, relay mail, run queries, write
-industrial registers or proxy traffic. The TCP listeners use fixed worker pools and bounded
-queues; a scan cannot create an unbounded thread per socket. They bind all interfaces inside the
+industrial registers or proxy traffic. The TCP listeners limit the connections of each source and
+port; a scan cannot create an unbounded number of threads. They bind all interfaces inside the
 container so the Compose network can reach them, while the example host bindings stay on loopback.
 Use only on a dedicated, isolated deception segment.
 
@@ -326,7 +326,8 @@ npm run blocklist -- data/events-v1/events.jsonl blocklist.txt
 docker compose --profile blocklist up --build   # keeps /output/blocklist.txt current
 ~~~
 
-An address gets on the list when it used a planted credential, or when `TRAP_BLOCKLIST_MIN_ATTACKS`
+An address gets on the list when it used a planted credential (a honeytoken of yours, or a token
+found in the maze other than the guest token of the public API), or when `TRAP_BLOCKLIST_MIN_ATTACKS`
 (3) of its requests carried an attack that the maze recognised, within `TRAP_BLOCKLIST_DAYS` (7).
 It leaves by itself after that time. Private and reserved ranges and the DNS decoy (UDP, forgeable)
 never count. Put your own monitoring, partners and scanners in `TRAP_BLOCKLIST_ALLOW` (addresses or

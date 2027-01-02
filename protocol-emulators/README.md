@@ -32,8 +32,9 @@ sign-ins within ten minutes count as brute force. Compose sets both through the 
 
 ## Limits
 
-A session ends after 20 seconds or 20 commands, with 8 workers and a queue of 8 per port; more connections are
-dropped. A determined fingerprinting tool can still tell: SSH stops before the key exchange, and no protocol goes
+A session ends after 20 seconds or 20 commands. One source holds at most 4 connections of a port and a port 14;
+past that, an older one is closed to make room (the source's own, or the oldest of whoever holds the most), so a
+new visitor is not turned away. A determined fingerprinting tool can still tell: SSH stops before the key exchange, and no protocol goes
 further than its refusal.
 
 Build and run with the root Compose file. Host ports are published on loopback only.

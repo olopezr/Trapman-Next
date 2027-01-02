@@ -18,6 +18,7 @@ export function eventEnvelope(input, now = Date.now()) {
     activity: {
       authenticated_decoy: !!input.auth,
       blocked: !!input.blocked,
+      planted_token: !!input.planted,
       honeytoken_scope: STR(input.honeytoken_scope, 32),
       techniques: Array.isArray(input.techniques) ? input.techniques.slice(0, 32) : [],
       ...(Array.isArray(input.findings) && input.findings.length ? { findings: input.findings.slice(0, 8).map((f) => STR(f, 48)) } : {}),
