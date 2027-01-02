@@ -1,5 +1,11 @@
 use crate::protocols::{self, Session};
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    net::{IpAddr, TcpListener, TcpStream},
+    sync::Arc,
+    thread,
+    time::Duration,
+};
 
 /// A visitor who sends these pieces, one per read, and keeps what comes back.
 struct Wire {
@@ -149,4 +155,40 @@ fn the_log_file_is_set_aside_when_full() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "third\n");
     assert_eq!(std::fs::read_to_string(dir.join("decoys.jsonl.1")).unwrap(), "first\nsecond\n");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_oldest_connection_of_the_greediest_source_makes_room() {
+    let ip = |last: u8| IpAddr::from([192, 0, 2, last]);
+    assert_eq!(crate::to_close(&[ip(1), ip(1)], ip(1)), None);
+    // A source at its own limit loses its own oldest connection, however free the port is.
+    assert_eq!(crate::to_close(&[ip(2), ip(1), ip(1), ip(1), ip(1)], ip(1)), Some(1));
+    // A full port: whoever holds the most gives way, not the visitor who came first.
+    let mut full = vec![ip(9)];
+    full.extend([ip(3); 4]);
+    full.extend((10..19).map(ip));
+    assert_eq!(full.len(), 14);
+    assert_eq!(crate::to_close(&full, ip(200)), Some(1));
+}
+
+#[test]
+fn connections_that_trickle_do_not_keep_a_visitor_out() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let log = Arc::new(crate::log::Log::new(None));
+    thread::spawn(move || crate::serve(listener, 26379, "cache.example.internal".into(), log));
+
+    let held: Vec<TcpStream> = (0..40)
+        .map(|_| {
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream.write_all(b"x").unwrap();
+            stream
+        })
+        .collect();
+    let mut visitor = TcpStream::connect(address).unwrap();
+    visitor.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    visitor.write_all(b"PING\r\n").unwrap();
+    let mut answer = [0u8; 64];
+    assert!(visitor.read(&mut answer).unwrap() > 0);
+    drop(held);
 }

@@ -6,13 +6,19 @@ mod tests;
 use protocols::{Seen, Session};
 use std::{
     env, io,
-    net::{TcpListener, TcpStream, UdpSocket},
-    sync::{mpsc::sync_channel, Arc, Mutex},
+    net::{IpAddr, Shutdown, TcpListener, TcpStream, UdpSocket},
+    sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex, MutexGuard},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const WORKERS: usize = 8;
+// A visitor never waits for a free place: when a limit is reached, an older connection is closed.
+// Seven ports of 14 stay below the process limit of the container (compose.yml: pids_limit).
+const PER_PORT: usize = 14;
+const PER_SOURCE: usize = 4;
+// Threads of all ports together, those that are still closing included.
+const LIVE_MAX: usize = 112;
+static LIVE: AtomicUsize = AtomicUsize::new(0);
 
 type Handler = fn(&mut Session<TcpStream>) -> io::Result<()>;
 
@@ -49,40 +55,78 @@ fn reply(mut stream: TcpStream, port: u16, host: &str, log: &log::Log) {
     let _ = handler(&mut session);
     let seen = session.finish();
     log.write(&record(name, port, &source, &seen));
-    let _ = stream.shutdown(std::net::Shutdown::Both);
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// Which of the open connections of a port, oldest first, makes room for one from `from`.
+fn to_close(open: &[IpAddr], from: IpAddr) -> Option<usize> {
+    let held = |ip: IpAddr| open.iter().filter(|other| **other == ip).count();
+    if held(from) >= PER_SOURCE {
+        return open.iter().position(|ip| *ip == from);
+    }
+    if open.len() < PER_PORT {
+        return None;
+    }
+    // The oldest of whoever holds the most: a single visitor loses a connection before others do.
+    let most = open.iter().map(|ip| held(*ip)).max()?;
+    open.iter().position(|ip| held(*ip) == most)
+}
+
+struct Open {
+    id: u64,
+    ip: IpAddr,
+    stream: TcpStream,
+}
+
+fn lock(open: &Mutex<Vec<Open>>) -> MutexGuard<'_, Vec<Open>> {
+    open.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// One thread for each connection, within the limits above.
+fn serve(listener: TcpListener, port: u16, host: Arc<str>, log: Arc<log::Log>) {
+    let open: Arc<Mutex<Vec<Open>>> = Arc::default();
+    let mut id = 0u64;
+    for incoming in listener.incoming() {
+        let stream = match incoming {
+            Ok(stream) => stream,
+            Err(error) => {
+                eprintln!("accept failed on {}: {}", port, error);
+                thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+        };
+        if LIVE.load(Ordering::SeqCst) >= LIVE_MAX {
+            continue;
+        }
+        let (Ok(address), Ok(handle)) = (stream.peer_addr(), stream.try_clone()) else { continue };
+        id += 1;
+        {
+            let mut list = lock(&open);
+            let sources: Vec<IpAddr> = list.iter().map(|entry| entry.ip).collect();
+            if let Some(index) = to_close(&sources, address.ip()) {
+                // Its thread sees the connection end, writes its line and goes.
+                let _ = list.remove(index).stream.shutdown(Shutdown::Both);
+            }
+            list.push(Open { id, ip: address.ip(), stream: handle });
+        }
+        let (list, host, log, own) = (Arc::clone(&open), Arc::clone(&host), Arc::clone(&log), id);
+        LIVE.fetch_add(1, Ordering::SeqCst);
+        let spawned = thread::Builder::new().stack_size(128 * 1024).spawn(move || {
+            reply(stream, port, &host, &log);
+            lock(&list).retain(|entry| entry.id != own);
+            LIVE.fetch_sub(1, Ordering::SeqCst);
+        });
+        if let Err(error) = spawned {
+            lock(&open).retain(|entry| entry.id != own);
+            LIVE.fetch_sub(1, Ordering::SeqCst);
+            eprintln!("no thread for a connection on {}: {}", port, error);
+        }
+    }
 }
 
 fn spawn_tcp_decoy(bind: &str, port: u16, host: Arc<str>, log: Arc<log::Log>) -> io::Result<()> {
     let listener = TcpListener::bind(format!("{}:{}", bind, port))?;
-    let (sender, receiver) = sync_channel::<TcpStream>(8);
-    let receiver = Arc::new(Mutex::new(receiver));
-
-    // Fixed worker pool and bounded backlog: a scan cannot create an unbounded thread per socket.
-    for _ in 0..WORKERS {
-        let queue = Arc::clone(&receiver);
-        let host = Arc::clone(&host);
-        let log = Arc::clone(&log);
-        thread::Builder::new().stack_size(128 * 1024).spawn(move || loop {
-            let next = {
-                let guard = queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                guard.recv()
-            };
-            match next {
-                Ok(stream) => reply(stream, port, &host, &log),
-                Err(_) => break,
-            }
-        })?;
-    }
-
-    thread::spawn(move || {
-        for incoming in listener.incoming() {
-            match incoming {
-                // A full queue drops the connection instead of holding up the listener.
-                Ok(stream) => drop(sender.try_send(stream)),
-                Err(error) => eprintln!("accept failed on {}: {}", port, error),
-            }
-        }
-    });
+    thread::spawn(move || serve(listener, port, host, log));
     eprintln!("synthetic decoy listening on {}:{}", bind, port);
     Ok(())
 }
