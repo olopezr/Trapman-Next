@@ -23,8 +23,12 @@ One JSON line per TCP connection goes to standard output (`trapman.decoy/v1`): t
 command names from a fixed list, and signals a visitor who is testing the server tends to leave: `no_input`
 (banner grab), `http_on_other_port`, `tls_on_plain_port`, `wrong_protocol`, `unknown_command`. They are leads, not
 proof. Arguments, user names and passwords are not logged. The source address is personal data: the Compose file
-caps the log size; define retention for wherever you ship it. These lines are not yet fed into the event spool,
-dashboard or SIEM outputs. DNS queries are not logged.
+caps the log size; define retention for wherever you ship it. DNS queries are not logged.
+
+With `DECOY_LOG` set, the same lines also go to that file (set aside as `.1` at 5 MiB). The web side reads it
+when `TRAP_DECOY_LOG` names it, and turns each line into an event: the dashboard's session view, the SIEM outputs
+and STIX export then cover the decoys too. It takes at most 60 connections a minute from one address; five
+sign-ins within ten minutes count as brute force. Compose sets both through the `decoy-log` volume.
 
 ## Limits
 

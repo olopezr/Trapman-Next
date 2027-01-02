@@ -10,7 +10,8 @@ COPY --chown=node:node package.json LICENSE NOTICE ./
 COPY --chown=node:node src ./src
 COPY --chown=node:node scripts ./scripts
 
-RUN mkdir -p /data && chown node:node /data
+# The decoy log is written by the sidecar (user 10001). Either container may create the volume.
+RUN mkdir -p /data /decoy-log && chown node:node /data && chown 10001:10001 /decoy-log
 USER node
 VOLUME ["/data"]
 EXPOSE 8088 9091

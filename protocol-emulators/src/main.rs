@@ -1,3 +1,4 @@
+mod log;
 mod protocols;
 #[cfg(test)]
 mod tests;
@@ -5,7 +6,6 @@ mod tests;
 use protocols::{Seen, Session};
 use std::{
     env, io,
-    io::Write,
     net::{TcpListener, TcpStream, UdpSocket},
     sync::{mpsc::sync_channel, Arc, Mutex},
     thread,
@@ -40,7 +40,7 @@ fn record(name: &str, port: u16, source: &str, seen: &Seen) -> String {
     )
 }
 
-fn reply(mut stream: TcpStream, port: u16, host: &str) {
+fn reply(mut stream: TcpStream, port: u16, host: &str, log: &log::Log) {
     let Some((name, handler)) = service(port) else { return };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
@@ -48,12 +48,11 @@ fn reply(mut stream: TcpStream, port: u16, host: &str) {
     let mut session = Session::new(&mut stream, host, &source);
     let _ = handler(&mut session);
     let seen = session.finish();
-    // A closed log pipe must not take a worker down.
-    let _ = writeln!(io::stdout(), "{}", record(name, port, &source, &seen));
+    log.write(&record(name, port, &source, &seen));
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
-fn spawn_tcp_decoy(bind: &str, port: u16, host: Arc<str>) -> io::Result<()> {
+fn spawn_tcp_decoy(bind: &str, port: u16, host: Arc<str>, log: Arc<log::Log>) -> io::Result<()> {
     let listener = TcpListener::bind(format!("{}:{}", bind, port))?;
     let (sender, receiver) = sync_channel::<TcpStream>(8);
     let receiver = Arc::new(Mutex::new(receiver));
@@ -62,13 +61,14 @@ fn spawn_tcp_decoy(bind: &str, port: u16, host: Arc<str>) -> io::Result<()> {
     for _ in 0..WORKERS {
         let queue = Arc::clone(&receiver);
         let host = Arc::clone(&host);
+        let log = Arc::clone(&log);
         thread::Builder::new().stack_size(128 * 1024).spawn(move || loop {
             let next = {
                 let guard = queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.recv()
             };
             match next {
-                Ok(stream) => reply(stream, port, &host),
+                Ok(stream) => reply(stream, port, &host, &log),
                 Err(_) => break,
             }
         })?;
@@ -108,9 +108,11 @@ fn main() {
     }
     let host: Arc<str> = hostname(env::var("DECOY_HOSTNAME").ok()).into();
 
+    let log = Arc::new(log::Log::new(env::var("DECOY_LOG").ok()));
+
     let mut listeners = 0usize;
     for port in ports {
-        match spawn_tcp_decoy(&bind, port, Arc::clone(&host)) {
+        match spawn_tcp_decoy(&bind, port, Arc::clone(&host), Arc::clone(&log)) {
             Ok(()) => listeners += 1,
             Err(error) => eprintln!("cannot bind {}:{}: {}", bind, port, error),
         }

@@ -137,3 +137,16 @@ fn dns_refuses_questions_and_ignores_answers() {
     assert_eq!(protocols::dns_refusal(&answer), None);
     assert_eq!(protocols::dns_refusal(&query[..10]), None);
 }
+
+#[test]
+fn the_log_file_is_set_aside_when_full() {
+    let dir = std::env::temp_dir().join(format!("decoy-log-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("decoys.jsonl");
+    for line in ["first", "second", "third"] {
+        crate::log::append(&path, line, 10).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "third\n");
+    assert_eq!(std::fs::read_to_string(dir.join("decoys.jsonl.1")).unwrap(), "first\nsecond\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -72,6 +72,7 @@ export function loadConfig(env = process.env) {
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
     adapt: env.TRAP_ADAPT === '1', compact: env.TRAP_COMPACT === '1', firewall: env.TRAP_FIREWALL === '1', mcp: env.TRAP_MCP === '1',
+    decoyLog: env.TRAP_DECOY_LOG || '',
     asnFile: env.TRAP_ASN_FILE || join(dataDir, 'ip2asn-combined.tsv.gz'),
     secret: env.TRAP_SECRET || null,
   };
