@@ -25,6 +25,7 @@ services:
       TRAP_EVENT_RETENTION_DAYS: ${TRAP_EVENT_RETENTION_DAYS:-30}
       TRAP_EVENT_MAX_MB: ${TRAP_EVENT_MAX_MB:-64}
       TRAP_SENSOR_ID: ${TRAP_SENSOR_ID:-local}
+      TRAP_MCP: ${TRAP_MCP:-}
     networks: [trapman-isolated]
 
   trapman-decoys:

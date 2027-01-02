@@ -5,6 +5,7 @@
 //   - every address handed out stays inside the maze's own domain
 import { makeEstate } from './estate.js';
 import { makeFlaws } from './flaws.js';
+import { makeMcp } from './mcp.js';
 import { GEAR } from './company.js';
 import { makePuzzles } from './puzzles.js';
 import { makeRepos } from './repos.js';
@@ -27,7 +28,7 @@ const num = (v, def, max) => (/^\d{1,9}$/.test(v ?? '') ? Math.min(Number(v), ma
 // Pages count from 1, whatever is asked.
 const pageNo = (q, max) => Math.max(1, num(q.get('page'), 1, max));
 
-export function makeServices(world, adapt = null) {
+export function makeServices(world, adapt = null, { mcp = false } = {}) {
   const { int, pick, chance, hex, profile, themes: THEMES } = world;
   const ITEMS = `/v1/${profile.item}s`, V = world.vary;
 
@@ -78,7 +79,7 @@ export function makeServices(world, adapt = null) {
       case '/services': return page('Services', `${nav}<h1>Services</h1>${list(profile.services.map(esc))}`);
       case '/developers': {
         const api = known(ctx, 'api', false);
-        return page('Developers', `${nav}<h1>Partner API</h1><p>${profile.api}</p>${list([link(`${api.url}/docs`, 'Reference'), link(`${api.url}/openapi.json`, 'OpenAPI document')])}<p>Guest tokens are issued by <code>POST ${esc(api.url)}/v1/auth/guest</code>.</p>`);
+        return page('Developers', `${nav}<h1>Partner API</h1><p>${profile.api}</p>${list([link(`${api.url}/docs`, 'Reference'), link(`${api.url}/openapi.json`, 'OpenAPI document')])}${mcp ? `<p>Agents connect over MCP at <code>${esc(api.url)}/mcp</code>.</p>` : ''}<p>Guest tokens are issued by <code>POST ${esc(api.url)}/v1/auth/guest</code>.</p>`);
       }
       case '/login':
         return ctx.method === 'POST'
@@ -584,7 +585,9 @@ export function makeServices(world, adapt = null) {
   // Small weaknesses fill in only where a host has nothing of its own to say.
   const puzzles = makePuzzles(world, { json, page, link, known, sealed, num, esc, denied });
   const flaw = makeFlaws(world, { json, page, link, list, num, known, sealed, esc, nav, sources: () => ['app', code.about('git', 'web/portal').noun].map((f) => `../src/${f}.ts`) });
+  const connector = mcp ? makeMcp(world, { known, handoverOf }) : null;
   const answer = (ctx) => {
+    if (connector && ctx.host.label === 'api' && ctx.path === '/mcp') return connector(ctx);
     if (ctx.path === '/assets/site.css') return V ? { ...CSS, body: V.css(ctx.host.label) } : CSS;
     // Switches, access points and printers have nothing to give, whatever is asked.
     if (V && Object.hasOwn(GEAR, ctx.host.role)) return { status: 403, ...V.gear(ctx.host.label, GEAR[ctx.host.role]) };

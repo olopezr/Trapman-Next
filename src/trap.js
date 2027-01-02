@@ -141,7 +141,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     let path = url.pathname;
     try { path = decodeURIComponent(path); } catch { /* keep the raw form */ }
     const reveals = [], leaks = [];
-    let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, honey = null, out;
+    let issuer = null, said = null, mcp = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, honey = null, out;
 
     const session = cookie.read(req.headers.cookie), cors = anyOrigin(world, host, req.headers.origin);
     const sent = await swallow(req), tooBig = sent === null;
@@ -171,7 +171,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
       const honeyCandidate = token || (/\bht_[a-z0-9_-]{1,20}_[a-f0-9]{24}_[a-f0-9]{24}\b/i.exec(String(sent || '').slice(0, 65536)) || [])[0] || '';
       honey = honeyCandidate ? honeytokens?.inspect(honeyCandidate) : null;
       issuer = world.checkCred(host.label, token, started);
-      const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
+      const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization, headers: req.headers };
       adapt.enter(host.label, started, telemetry.logFull);
       // Whatever a visitor sends: it gets an answer like any other, and a line in the log.
       try { out = adapt.during(started, () => handle(ctx)); } catch (e) {
@@ -179,7 +179,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
         out = server(500, { type: 'text/plain', body: 'Internal Server Error\n' });
       }
       if (ctx.said) said = ctx.said;
-      const writable = (host.role === 'portal' && path === '/login') || path === '/v1/auth/guest' || (v && path === '/graphql') || (host.role === 'api' && path === '/v1/access-requests');
+      if (ctx.mcp) mcp = ctx.mcp;
+      const writable = (host.role === 'portal' && path === '/login') || path === '/v1/auth/guest' || (v && path === '/graphql') || (host.role === 'api' && path === '/v1/access-requests') || (cfg.mcp && host.label === 'api' && path === '/mcp');
       if (v && !issuer && req.method === 'POST' && !writable && out.status < 400) out = v.refuse(ctx);
       else if (req.method === 'POST' && !writable && out.status < 400) {
         out = { status: 403, type: 'application/json', body: `${JSON.stringify(world.vary ? world.vary.fault(ctx, 403, 'read_only', 'This token may only read') : { error: 'read_only', message: 'This token may only read', request_id: requestId })}\n` };
@@ -236,7 +237,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     const id = [...url.searchParams].find(([k, v]) => /id$/i.test(k) && /^\d{1,9}$/.test(v))?.[1];
     const { fp, trace } = tracesOf({ raw: req.rawHeaders, headers: req.headers, httpVersion: req.httpVersion, query: url.search, body: sent, base: world.base, trustProxy: cfg.trustProxy });
     const ev = {
-      rid: requestId, fp, ...(trace ? { trace } : {}), ...(said ? { said } : {}),
+      rid: requestId, fp, ...(trace ? { trace } : {}), ...(said ? { said } : {}), ...(mcp ? { mcp } : {}),
       ts: started, sid, ip: key, ua, method: req.method,
       host: host ? host.label : null, ...(host && (!host.entry || host.opened) ? { theme: world.theme(host.label) } : {}), path: path.slice(0, 300), status: out.status, bytes: req.method === 'HEAD' ? 0 : body.length,
       auth: !!issuer, ...(more ? { more } : {}), ...(issuer ? { issuer } : {}), ...(reveals.length ? { reveals } : {}), ...(leaks.length ? { leaks } : {}),
@@ -245,7 +246,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
     const history = intelHistory.get(sid) || [];
-    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '' });
+    history.push({ ts: started, ua, method: req.method, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) });
     if (history.length > 40) history.shift();
     intelHistory.delete(sid); intelHistory.set(sid, history);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);

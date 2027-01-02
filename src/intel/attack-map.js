@@ -24,6 +24,7 @@ export function mapTechniques(event) {
     id:rule.id, name:ATTACK_MAP[rule.id][0], confidence:rule.id==='T1110' ? 0.45 : 0.62,
     evidence:'matched request metadata'
   }));
+  if (event.mcp_tool === 'get_connector') matches.push({ id:'T1552', name:ATTACK_MAP.T1552[0], confidence:0.62, evidence:'asked the decoy MCP server for a connector credential' });
   if (event.honeytoken_scope) matches.push({ id:'T1078', name:ATTACK_MAP.T1078[0], confidence:0.92, evidence:'validated synthetic honeytoken presented' });
   return [...new Map(matches.map(item => [item.id, item])).values()];
 }
