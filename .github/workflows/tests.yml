@@ -49,3 +49,18 @@ jobs:
         run: docker compose --profile siem --profile federation --profile wazuh config --quiet
       - name: Build all container profiles
         run: docker compose --profile siem --profile federation --profile wazuh build
+      - name: A decoy connection reaches the event log
+        run: |
+          docker compose up -d trapman trapman-decoys
+          for i in $(seq 1 30); do
+            printf 'PING\r\nQUIT\r\n' | timeout 3 nc 127.0.0.1 26379 | grep -q NOAUTH && break
+            sleep 1
+          done
+          for i in $(seq 1 30); do
+            # The first line may come before the web side looks, so connect again.
+            printf 'PING\r\nQUIT\r\n' | timeout 3 nc 127.0.0.1 26379 >/dev/null || true
+            sleep 3
+            docker compose exec -T trapman grep -q '"kind":"protocol-probe"' /data/events-v1/events.jsonl && exit 0
+          done
+          docker compose logs --tail 50
+          exit 1
