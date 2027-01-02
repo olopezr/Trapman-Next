@@ -6,7 +6,7 @@ proxy, shell, real database, mail relay or industrial-control system.
 
 ## Security defaults
 
-- Node.js 24.x runtime; reassess the supported LTS line during each release.
+- Node.js 26.x runtime; reassess the supported LTS line during each release.
 - The HTTP app and protocol decoys run as non-root, with read-only root filesystems, dropped
   Linux capabilities, no-new-privileges, bounded tmpfs, process, CPU, memory and log limits.
 - The honeypot and protocol sidecar are attached to an internal Docker network with no default

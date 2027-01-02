@@ -8,7 +8,7 @@ it wastes a visitor's time and tokens by always giving it more to do. It plays t
 network of an invented freight company. Every service leaks a little: an address, a low-privilege
 token, a handover note. Each leak works and opens one more service, without end.
 
-No dependencies, no outgoing connections, and nothing but Node 20 or newer to run it. Cloudflare is only
+No dependencies, no outgoing connections, and nothing but Node 26 to run it. Cloudflare is only
 needed for the [public server](#deploy-on-a-server-with-cloudflare).
 
 🎬 **Prefer to watch?** [The story in a 4 minute film](https://www.youtube.com/watch?v=jPYf-i054nk)
@@ -303,7 +303,7 @@ Every state change and decision is persisted with an audit entry. The store is k
 
 Keep the maze on an isolated bridge or VLAN, with nothing else on it:
 
-1. **Maze: an LXC or a small VM** with Node 20 and this folder. Start it on the LAN address:
+1. **Maze: an LXC or a small VM** with Node 26 and this folder. Start it on the LAN address:
 
    ```bash
    TRAP_HOST=0.0.0.0 TRAP_DOMAIN=tarnwick.test npm start
