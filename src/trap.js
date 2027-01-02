@@ -14,6 +14,7 @@ import { newProfile, observe } from './intel/agent-signals.js';
 import { requestTechniques } from './intel/attack-map.js';
 import { eventEnvelope } from './events/envelope.js';
 import { Honeytokens } from './honeytokens.js';
+import { copy } from './copy.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -107,7 +108,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     const text = [...Object.entries(req.headers).filter(([k]) => !/^(host|user-agent|accept.*)$/.test(k)).map(([, v]) => String(v).slice(0, 4000)), path.slice(0, 4000), url.search.slice(0, 4000), String(sent || '')], found = new Set();
     const basic = /^basic\s+(\S{1,400})$/i.exec(req.headers.authorization || '');
     if (basic) text.push(Buffer.from(basic[1], 'base64').toString('latin1'));
-    for (const [m] of [...text.join('\n').matchAll(/[\w.-]{22,60}/g)].slice(0, 200)) for (const t of [m, m.replace(/^[._-]+|[._-]+$/g, '')]) { const sid = world.tokens.whose(t); if (sid && !own.includes(sid) && found.size < 5) found.add(sid); }
+    for (const [m] of [...text.join('\n').matchAll(/[\w.-]{22,60}/g)].slice(0, 200)) for (const t of [m, m.replace(/^[._-]+|[._-]+$/g, '')]) { const sid = world.tokens.whose(t); if (sid && !own.includes(sid) && found.size < 5) found.add(Buffer.from(sid).toString()); }
     return [...found];
   }
 
@@ -147,7 +148,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
 
     const session = cookie.read(req.headers.cookie), cors = anyOrigin(world, host, req.headers.origin);
     const sent = await swallow(req), tooBig = sent === null;
-    const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+    const ua = copy(req.headers['user-agent'] || '', 200);
     // Only looked for in what gets an answer: the search takes time.
     const looked = { method: req.method, target: req.url, path, query: url.search, body: sent || '', ua, login: req.method === 'POST' && host?.role === 'portal' && path === '/login' };
     const searched = () => techniquesOf(looked);
@@ -230,26 +231,30 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     if (out.skip) return;
     // Whoever is far too fast is counted, not written down line by line.
     const bucket = buckets.get(key), { ts: told = 0, n = 0 } = bucket?.quiet ?? {};
-    if (!free && n >= 20 && started - told < 60000) { missed(bucket, { sid, ip: key, ua, method: req.method, host: host ? host.label : null, path: path.slice(0, 300), status: 429, bytes: 0, auth: false }); return; }
+    if (!free && n >= 20 && started - told < 60000) { missed(bucket, { sid, ip: key, ua, method: req.method, host: host ? host.label : null, path: copy(path, 300), status: 429, bytes: 0, auth: false }); return; }
     if (!free) bucket.quiet = { ts: started - told < 60000 ? told : started, n: started - told < 60000 ? n + 1 : 1 };
     const more = bucket?.more || 0;
     if (more) { bucket.more = 0; untold.delete(bucket); }
     // Of the query only the names are kept, and a record number to notice id walking.
-    const params = [...new Set(url.searchParams.keys())].filter((k) => /^[\w.[\]-]{1,30}$/.test(k)).slice(0, 8);
+    const params = [...new Set(url.searchParams.keys())].filter((k) => /^[\w.[\]-]{1,30}$/.test(k)).slice(0, 8).map((k) => copy(k, 30));
     const id = [...url.searchParams].find(([k, v]) => /id$/i.test(k) && /^\d{1,9}$/.test(v))?.[1];
     const { fp, trace } = tracesOf({ raw: req.rawHeaders, headers: req.headers, httpVersion: req.httpVersion, query: url.search, body: sent, base: world.base, trustProxy: cfg.trustProxy });
+    // What is kept of the address, here and in what is built from it.
+    const kept = copy(path, 300);
     const ev = {
       rid: requestId, fp, ...(trace ? { trace } : {}), ...(said ? { said } : {}), ...(mcp ? { mcp } : {}),
       ts: started, sid, ip: key, ua, method: req.method,
-      host: host ? host.label : null, ...(host && (!host.entry || host.opened) ? { theme: world.theme(host.label) } : {}), path: path.slice(0, 300), status: out.status, bytes: req.method === 'HEAD' ? 0 : body.length,
+      host: host ? host.label : null, ...(host && (!host.entry || host.opened) ? { theme: world.theme(host.label) } : {}), path: kept, status: out.status, bytes: req.method === 'HEAD' ? 0 : body.length,
       auth: !!issuer, ...(more ? { more } : {}), ...(issuer ? { issuer } : {}), ...(reveals.length ? { reveals } : {}), ...(leaks.length ? { leaks } : {}),
       ...(techniques.length ? { techniques } : {}), ...(params.length ? { params } : {}), ...(id ? { id: Number(id) } : {}),
-      ...(host ? {} : { name: String(req.headers.host || '').slice(0, 80) }),
+      ...(host ? {} : { name: copy(req.headers.host || '', 80) }),
       ...(bare ? { bare } : {}), ...(session && session !== sid ? { cookie: session } : {}), ...(stray.length ? { stray } : {}), ...(cors ? { cors: true } : {}), ...(host?.opened ? { role: host.role } : {}), ...(fresh ? { fresh } : {}), ...(blocked ? { blocked } : {}), ...(page ? { page } : {}), ...(puzzle ? { puzzle } : {}),
     };
     const known = intelHistory.get(sid) || { history: [], profile: newProfile() }, { history, profile } = known;
     const step = { ts: started, ua, method: req.method, host: host ? host.label : null, status: out.status, auth: !!issuer, params, path, query: url.search, techniques, honeytoken_scope: honey?.valid ? honey.scope : '', ...(mcp ? { mcp_method: mcp.method, mcp_tool: mcp.tool } : {}) };
-    history.push(step); observe(profile, step);
+    // The history keeps a short copy. What this request itself tried is read from all of it.
+    const short = { ...step, path: kept, query: copy(url.search, 300) };
+    history.push(short); observe(profile, short);
     if (history.length > 40) history.shift();
     intelHistory.delete(sid); intelHistory.set(sid, known);
     while (intelHistory.size > 5000) intelHistory.delete(intelHistory.keys().next().value);
@@ -284,7 +289,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, eventSpool 
     // Nobody gets more than a share of the places.
     const full = active >= cfg.maxActive ? 503 : at >= Math.max(4, cfg.maxActive / 5) ? 429 : 0;
     if (full) {
-      if (!cfg.allow.has(address(req))) missed(bucketOf(from, Date.now()), { sid: world.hex(8, 'sid', from), ip: from, ua: String(req.headers['user-agent'] || '').slice(0, 200), method: req.method, host: byAddress(req.headers.host) ? 'www' : world.resolve(req.headers.host)?.label ?? null, path: req.url.split('?')[0].slice(0, 300), status: 429, bytes: 0, auth: false });
+      if (!cfg.allow.has(address(req))) missed(bucketOf(from, Date.now()), { sid: world.hex(8, 'sid', from), ip: from, ua: copy(req.headers['user-agent'] || '', 200), method: req.method, host: byAddress(req.headers.host) ? 'www' : world.resolve(req.headers.host)?.label ?? null, path: copy(req.url.split('?')[0], 300), status: 429, bytes: 0, auth: false });
       const { type, body, says } = page(full); res.writeHead(full, says ?? STATUS_CODES[full], { Server: 'nginx', 'Retry-After': '5', Connection: 'close', ...(body ? { 'Content-Type': type } : {}) }).end(body); req.resume(); return;
     }
     active++; busy.set(from, at + 1);

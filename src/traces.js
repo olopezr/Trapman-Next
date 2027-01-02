@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
+import { copy } from './copy.js';
 
 // What a visitor gives away about itself. All of it is read from the requests
 // it sends: nothing is looked up, contacted or scanned. The other end is often
@@ -26,7 +27,7 @@ const callbackId = (host) => host.replace(/(?:^|.*\.)([a-z0-9]{20})[a-z0-9]{13}(
 export function tracesOf({ raw, headers, httpVersion, query, body, base, trustProxy }) {
   const hosts = new Set(), names = [];
   const own = (h) => h === base || h.endsWith(`.${base}`);
-  const scan = (s) => { if (s) for (const re of [URL_HOST, BARE]) for (const m of s.slice(0, 16384).matchAll(re)) { const h = m[1].toLowerCase().replace(/[.-]+$/, ''); if (hosts.size < 5 && h.includes('.') && !own(h) && !COMMON.test(h)) hosts.add(callbackId(h)); } };
+  const scan = (s) => { if (s) for (const re of [URL_HOST, BARE]) for (const m of s.slice(0, 16384).matchAll(re)) { const h = m[1].toLowerCase().replace(/[.-]+$/, ''); if (hosts.size < 5 && h.includes('.') && !own(h) && !COMMON.test(h)) hosts.add(copy(callbackId(h), 200)); } };
   scan(decoded(query || '')); scan(decoded(body || ''));
   for (let i = 0; i < raw.length; i += 2) {
     const name = raw[i].toLowerCase();
@@ -38,7 +39,7 @@ export function tracesOf({ raw, headers, httpVersion, query, body, base, trustPr
   const via = [...new Set([...chain, headers['x-real-ip'], headers['client-ip'], headers['true-client-ip'], headers['x-client-ip']].filter((v) => typeof v === 'string' && isIP(v) && !COMMON.test(v) && v !== '::1'))].slice(0, 5);
   const lang = /^[a-z]{2,3}(-[a-z0-9]{2,8})?/i.exec(headers['accept-language'] || '')?.[0];
   const mail = /^[\w.+-]{1,64}@[\w.-]{3,80}$/.exec(headers.from || '')?.[0];
-  const trace = { ...(hosts.size ? { hosts: [...hosts] } : {}), ...(via.length ? { via } : {}), ...(lang ? { lang } : {}), ...(mail ? { mail } : {}) };
+  const trace = { ...(hosts.size ? { hosts: [...hosts] } : {}), ...(via.length ? { via } : {}), ...(lang ? { lang: copy(lang, 12) } : {}), ...(mail ? { mail: copy(mail, 150) } : {}) };
   // The order and spelling of the header names tells HTTP libraries apart, also
   // when the user agent lies.
   return { fp: createHash('sha256').update(`${httpVersion}|${names.join('|')}`).digest('hex').slice(0, 8), ...(Object.keys(trace).length ? { trace } : {}) };
@@ -49,7 +50,7 @@ export function readForm(body, type = '') {
   let v = {};
   try { v = /json/i.test(type) || /^\s*\{/.test(body) ? JSON.parse(Buffer.from(body, 'latin1').toString('utf8')) : Object.fromEntries(new URLSearchParams(body)); } catch { /* not a form */ }
   const out = {};
-  for (const k of FIELDS) if (typeof v?.[k] === 'string' && v[k].trim()) out[k] = v[k].replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, 200);
+  for (const k of FIELDS) if (typeof v?.[k] === 'string' && v[k].trim()) out[k] = copy(v[k].replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(), 200);
   return out;
 }
 

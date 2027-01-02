@@ -93,7 +93,9 @@ The default event spool is:
 - Bounded in-memory queue: 4,096 records / 8 MiB
 - File mode: 0600; containing directory: 0700
 
-Old records are removed by age and oldest-first compaction when the byte cap is reached. If the
+Old records are removed by age, and oldest first when the byte cap is reached: the file is then
+trimmed to 90% of the cap, so it is not rewritten for every new event. Expired records are removed
+in batches and can stay up to an hour past their date. The file is read in pieces, never whole. If the
 queue is full or one record exceeds the configured capacity, the record is dropped and counted;
 monitor the dashboard event metrics. The threat-intelligence panel also shows the mean
 classifier confidence and a four-band confidence distribution, calculated from retained events
