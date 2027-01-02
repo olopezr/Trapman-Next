@@ -13,6 +13,7 @@ import { Access } from './access.js';
 import { createDashboard } from './dashboard.js';
 import { EventSpool } from './events/spool.js';
 import { Honeytokens } from './honeytokens.js';
+import { IncidentStore } from './incidents/store.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const listen = (server, port, host) => new Promise((resolve, reject) => {
@@ -36,7 +37,8 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
   await capture.load({ version: VERSION, node: process.version, domain: cfg.domain, epoch: cfg.epoch });
   const trap = createTrap({ cfg, world, handle: makeServices(world, adapt), telemetry, capture, eventSpool, honeytokens: new Honeytokens(secret), adapt, firewall: new Firewall({ world, on: cfg.firewall }) });
   const access = new Access(persist ? cfg.dataDir : null);
-  const dash = createDashboard({ access, telemetry, capture, eventSpool, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
+  const incidentStore = persist ? await new IncidentStore({ dir: cfg.dataDir }).load() : null;
+  const dash = createDashboard({ access, telemetry, capture, eventSpool, incidentStore, adapt, firewall: cfg.firewall, domain: cfg.domain, company: cfg.company });
   const port = await listen(trap, cfg.port, cfg.host);
   const dashPort = await listen(dash, cfg.dashPort, cfg.dashHost);
   const close = async () => {
